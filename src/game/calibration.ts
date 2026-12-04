@@ -5,6 +5,11 @@
 /** A tap-along needs at least this many recorded taps to trust an average. */
 export const MIN_CALIBRATION_TAPS = 3;
 
+/** The audio offset's range. Positive = the sound arrives late. Up to +350 ms so Bluetooth earbuds
+ *  (typically 120-250 ms, more on some) can be fully corrected; it was capped at 150 (Q1). */
+export const AUDIO_OFFSET_MIN = -150;
+export const AUDIO_OFFSET_MAX = 350;
+
 /** Trimmed mean of tap deltas (tap time minus the beat it was aimed at), dropping the single
  *  worst-early and worst-late tap so one fumbled tap doesn't skew the result, then clamped to
  *  the accessibility field's range and rounded to a step of 5ms (matches the Settings +/- step,
@@ -15,6 +20,6 @@ export function computeCalibrationOffset(deltasMs: number[]): number {
   const sorted = [...deltasMs].sort((a, b) => a - b);
   const trimmed = sorted.length > 2 ? sorted.slice(1, -1) : sorted;
   const mean = trimmed.reduce((sum, d) => sum + d, 0) / trimmed.length;
-  const clamped = Math.max(-150, Math.min(150, mean));
+  const clamped = Math.max(AUDIO_OFFSET_MIN, Math.min(AUDIO_OFFSET_MAX, mean));
   return Math.round(clamped / 5) * 5;
 }

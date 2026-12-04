@@ -13,7 +13,7 @@ import { addTextScrim, textStyle } from './textStyles';
 import { addMenuButton } from './MenuButton';
 import { OPENING_GRAPH } from '../../content/opening';
 import { ensurePortrait, ensurePortraitFrame, ensureRoundedRect } from '../art/sprites';
-import { suggestBandName } from '../game/bandName';
+import { cleanBandName, suggestBandName } from '../game/bandName';
 
 export class BandCreatorScene extends Phaser.Scene {
   constructor() { super('BandCreator'); }
@@ -147,7 +147,7 @@ export class BandCreatorScene extends Phaser.Scene {
     this.add.text(W / 2, castY + 166, 'Tap a face to say hi.', textStyle('small', { fontSize: '14px' })).setOrigin(0.5);
 
     createButton(this, W / 2 - 150, castY + 200, 300, GRID_ROW_H, "Hit the road", () => {
-      const name = this.nameInput.el.value.trim() || suggestBandName(State.data.seed);
+      const name = cleanBandName(this.nameInput.el.value) || suggestBandName(State.data.seed);
       const genre = this.genre || GENRES[0].id;
       const whyTour = this.whyTour || WHY_TOUR_BEATS[0];
       State.data.band = { name, genre, whyTour, members: BANDMATES.map((b) => b.id) };

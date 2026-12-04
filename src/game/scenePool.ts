@@ -30,6 +30,16 @@ export function availabilityFlag(sceneId: string): string {
  *
  *  Still fully seeded: within each tier the order is the run's own RNG, so a replayed seed on a
  *  fresh profile reproduces exactly. */
+/** Run flag for a tour started from Today's Tour or a typed seed (reviewer Q12, 2026-12-03). */
+export const SHARED_SEED_FLAG = 'shared_seed';
+
+/** The scene history a run's draw should avoid. A shared seed has to give every player the same
+ *  tour, so it ignores this player's history; an automatic seed draws around what they have read.
+ *  The route itself was always seed-only; the relationship scenes were not. */
+export function poolHistory(flags: readonly string[], seenSceneIds: readonly string[] | undefined): readonly string[] {
+  return flags.includes(SHARED_SEED_FLAG) ? [] : (seenSceneIds ?? []);
+}
+
 export function drawScenePoolFlags(rng: RNG, city: CityDef, seenSceneIds: readonly string[] = []): string[] {
   const pool = city.relationshipScenePool;
   if (pool.length === 0) return [];

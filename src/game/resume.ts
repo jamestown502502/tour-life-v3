@@ -5,6 +5,7 @@
 // start.
 import type { Progress, RunState } from '../core/state';
 import { getCity, hasCity } from './content';
+import { splitFromFlags, shotgunFromFlags } from '../../content/chapters';
 
 /** A save worth a Continue button: a run that got past the title screen. */
 export function isResumable(saved: RunState): boolean {
@@ -24,13 +25,16 @@ export function continueLabel(saved: RunState): string {
   return name ? `${name}${n ? ` (stop ${Math.min(saved.currentCityIndex + 1, n)} of ${n})` : ''}` : 'the tour bus';
 }
 
-export function resumeTarget(progress: Progress): { key: string; data?: object } {
+export function resumeTarget(progress: Progress, flags: string[] = []): { key: string; data?: object } {
   switch (progress.screen) {
     // A run whose progress still says 'title' was started and never got further: pick it up at
     // band creation. Routing it to Title made Continue look like a page refresh (QA round 2 #1).
     case 'title': return { key: 'BandCreator' };
     case 'bandCreator': return { key: 'BandCreator' };
-    case 'routePlan': return { key: 'RoutePlan' };
+    // Band setup saves 'routePlan' before the intro plays. A tab closed during the intro used to
+    // resume on the route, so the split sheet or the shotgun pick was never asked (reviewer Q16,
+    // 2026-12-03). Until both are answered, the intro is where the run resumes; it skips answered ones.
+    case 'routePlan': return splitFromFlags(flags) && shotgunFromFlags(flags) ? { key: 'RoutePlan' } : { key: 'Opening' };
     case 'city':
       // CityScene.init() calls getCity(cityId), which THROWS on an unknown id — a save with a
       // stale/corrupted cityId (renamed or removed content) used to freeze the game mid scene-

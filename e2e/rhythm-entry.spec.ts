@@ -111,7 +111,7 @@ test.describe('Rhythm entry via the real pre-show path (live-regression repro)',
       // Poll inside the page so the scene clock is sampled every frame, not every round-trip.
       return await new Promise<any>((resolve) => {
         const tick = () => {
-          const t = (s.time.now - s.startTime) / 1000;
+          const t = ((s.chartNow || s.time.now) - s.startTime) / 1000;
           if (s.finished) {
             resolve({ finishedAtT: t, longest: longest(), judgements: s.judgements.length, notes: s.notes.length, reason: 'finished' });
             return;
@@ -253,7 +253,7 @@ test.describe('Rhythm entry via the real pre-show path (live-regression repro)',
       const target = s.notes
         .filter((ns: any) => !ns.judged && ns.note.type !== 'hold')
         .map((ns: any) => ({ ns, hitMs: s.hitMsFor(ns.note.t) }))
-        .filter((c: any) => c.hitMs > s.time.now + Math.max(1200, frameMs * 4))
+        .filter((c: any) => c.hitMs > (s.chartNow || s.time.now) + Math.max(1200, frameMs * 4))
         .sort((a: any, b: any) => a.hitMs - b.hitMs)[0];
       if (!target) return { error: 'no reachable tap note', frameMs };
 
@@ -263,12 +263,12 @@ test.describe('Rhythm entry via the real pre-show path (live-regression repro)',
       // sample this device can offer.
       await new Promise<void>((resolve) => {
         const tick = () => {
-          if (s.time.now + frameMs / 2 >= target.hitMs) { resolve(); return; }
+          if ((s.chartNow || s.time.now) + frameMs / 2 >= target.hitMs) { resolve(); return; }
           requestAnimationFrame(tick);
         };
         tick();
       });
-      const tappedAt = s.time.now;
+      const tappedAt = (s.chartNow || s.time.now);
       s.attemptHit(target.ns.note.l);
 
       return {
@@ -397,7 +397,7 @@ test.describe('Rhythm entry via the real pre-show path (live-regression repro)',
         loopTime: Math.round(g.loop.time),
         clockNow: Math.round(s?.time?.now ?? -1),
         startTime: Math.round(s?.startTime ?? -1),
-        tSeconds: s ? Math.round(((s.time.now - s.startTime) / 1000) * 10) / 10 : null,
+        tSeconds: s ? Math.round((((s.chartNow || s.time.now) - s.startTime) / 1000) * 10) / 10 : null,
         notes: s?.notes?.length ?? 0,
         finished: s?.finished ?? null,
       };

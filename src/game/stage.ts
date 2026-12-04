@@ -9,6 +9,7 @@
 //   - every city has its own light rig
 //   - a slow device gets the same show without the moving lights
 import type { BandmateId } from '../../content/schema';
+import { AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX } from './calibration';
 
 /** Who plays which lane, left to right. Four lanes, four friends. */
 export const LANE_MATES: BandmateId[] = ['mira', 'phillip', 'jun', 'rowan'];
@@ -23,6 +24,10 @@ export function noteTint(base: number): number {
   const mix = (c: number) => Math.round(c + (255 - c) * 0.5);
   return (mix((base >> 16) & 255) << 16) | (mix((base >> 8) & 255) << 8) | mix(base & 255);
 }
+
+/** The dark outer edge every falling note wears (Q6): brand night. With it a note separates from
+ *  any stage light by brightness, which colour vision does not change. src/tests/noteContrast.test.ts */
+export const NOTE_OUTLINE = 0x13152f;
 
 /** The painted portrait moods (public/assets/manifest.json). The stage only ever asks for these,
  *  so a bandmate never drops to a code-drawn fallback face mid-show. */
@@ -89,5 +94,5 @@ export function timingHint(deltasMs: number[]): number {
 /** The saved audio offset after accepting a timing hint. A positive offset draws and judges notes
  *  earlier (game/rhythm.ts adjustedHitMs), so taps that ran late need the offset lowered. */
 export function offsetAfterHint(currentOffsetMs: number, hintMs: number): number {
-  return Math.max(-150, Math.min(150, currentOffsetMs - hintMs));
+  return Math.max(AUDIO_OFFSET_MIN, Math.min(AUDIO_OFFSET_MAX, currentOffsetMs - hintMs));
 }

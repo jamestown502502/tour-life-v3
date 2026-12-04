@@ -42,10 +42,13 @@ test.describe('New Run', () => {
 // playable scene, not a frozen Title/blank canvas. Covers both every real ScreenName (via a
 // directly-seeded save, so this doesn't depend on playing through the whole game to reach each
 // state) and the specific stale-data edge cases the fix pass hardened resumeTarget against.
-const RESUME_CASES: { name: string; progress: { screen: string; cityId?: string; nodeId?: string }; expectScene: string }[] = [
+const RESUME_CASES: { name: string; progress: { screen: string; cityId?: string; nodeId?: string }; expectScene: string; overrides?: Record<string, unknown> }[] = [
   { name: 'title', progress: { screen: 'title' }, expectScene: 'Title' },
   { name: 'bandCreator', progress: { screen: 'bandCreator' }, expectScene: 'BandCreator' },
-  { name: 'routePlan', progress: { screen: 'routePlan' }, expectScene: 'RoutePlan' },
+  // Reviewer Q16 (2026-12-03): 'routePlan' is saved before the intro plays, so it resumes on the route
+  // only once the split sheet and the shotgun pick are answered; until then, on the intro.
+  { name: 'routePlan', progress: { screen: 'routePlan' }, expectScene: 'RoutePlan', overrides: { flags: ['onboard_hub_seen', 'onboard_routeplan_seen', 'split_equal', 'shotgun_jun'] } },
+  { name: 'routePlan, intro unanswered', progress: { screen: 'routePlan' }, expectScene: 'Opening' },
   { name: 'hub', progress: { screen: 'hub' }, expectScene: 'Hub' },
   { name: 'city arrival', progress: { screen: 'city', cityId: 'lisbon', nodeId: 'arrival' }, expectScene: 'City' },
   { name: 'city locations', progress: { screen: 'city', cityId: 'lisbon', nodeId: 'locations' }, expectScene: 'City' },
@@ -59,10 +62,10 @@ const RESUME_CASES: { name: string; progress: { screen: string; cityId?: string;
 ];
 
 test.describe('Continue resumes every progress.screen value to a playable scene', () => {
-  for (const { name, progress, expectScene } of RESUME_CASES) {
+  for (const { name, progress, expectScene, overrides } of RESUME_CASES) {
     test(`resume: ${name}`, async ({ page }) => {
       const errors = collectConsoleErrors(page);
-      await seedSave(page, progress);
+      await seedSave(page, progress, overrides);
       await bootGame(page);
       await waitForActiveScene(page, 'Title');
       await pressContinue(page);

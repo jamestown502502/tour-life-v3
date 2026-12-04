@@ -61,7 +61,7 @@ test.describe('Item 4a — keyboard lanes physically dispatched, not just assume
       // polling took.
       const target = await page.evaluate((lane) => {
         const s = (window as any).__game.scene.getScene('Rhythm');
-        const now = s.time.now;
+        const now = (s.chartNow || s.time.now);
         const candidates = s.notes
           .filter((ns: any) => ns.note.l === lane && !ns.judged && !ns.holding)
           .map((ns: any) => ({ ns, hitMs: s.hitMsFor(ns.note.t) }))
@@ -86,7 +86,7 @@ test.describe('Item 4a — keyboard lanes physically dispatched, not just assume
       // (already covered by src/tests/rhythm.test.ts).
       await page.waitForFunction((hitMs) => {
         const s = (window as any).__game.scene.getScene('Rhythm');
-        return s.time.now >= hitMs - 220;
+        return (s.chartNow || s.time.now) >= hitMs - 220;
       }, target!.hitMs, { timeout: 15000, polling: 10 });
       await page.keyboard.press(key);
 
@@ -144,7 +144,7 @@ test.describe('Item 4b — hold-note rail renders and grades correctly', () => {
     // unrelated to the press/release mechanism below).
     await page.waitForFunction((hitMs) => {
       const s = (window as any).__game.scene.getScene('Rhythm');
-      return s.time.now >= hitMs - 600;
+      return (s.chartNow || s.time.now) >= hitMs - 600;
     }, target!.hitMs, { timeout: 60000, polling: 50 });
     await page.screenshot({ path: 'docs/polish-before-after/hold-rail-1-falling.png' });
 
@@ -161,7 +161,7 @@ test.describe('Item 4b — hold-note rail renders and grades correctly', () => {
       const s = (window as any).__game.scene.getScene('Rhythm');
       const ns = s.notes.find((n: any) => n.note.l === lane && n.note.type === 'hold' && !n.judged && (n.note.dur ?? 0) >= 0.4);
       if (!ns) return { ok: false, reason: 'no valid candidate left — already auto-missed' };
-      const now = s.time.now;
+      const now = (s.chartNow || s.time.now);
       const hitMs = s.hitMsFor(ns.note.t);
       s.beginHold(ns, now - hitMs, now);
       return { ok: s.activeHolds.has(lane), hitMs, dur: (ns.note.dur ?? 0.2) * 1000 };
@@ -181,12 +181,12 @@ test.describe('Item 4b — hold-note rail renders and grades correctly', () => {
     const after = await page.evaluate(({ lane }) => {
       const s = (window as any).__game.scene.getScene('Rhythm');
       const ns = [...s.activeHolds.values()].find((n: any) => n.note.l === lane);
-      if (ns) s.finalizeHold(ns, s.time.now);
+      if (ns) s.finalizeHold(ns, (s.chartNow || s.time.now));
       s.activeHolds.delete(lane);
       const judged = s.notes.find((n: any) => n.note.l === lane && n.judged);
       return {
         judgements: s.judgements.length, lastJudgement: s.judgements[s.judgements.length - 1], stillHolding: s.activeHolds.has(lane),
-        debug: judged ? { holdStartAt: judged.holdStartAt, holdStartDelta: judged.holdStartDelta, noteT: judged.note.t, dur: judged.note.dur, now: s.time.now } : null,
+        debug: judged ? { holdStartAt: judged.holdStartAt, holdStartDelta: judged.holdStartDelta, noteT: judged.note.t, dur: judged.note.dur, now: (s.chartNow || s.time.now) } : null,
       };
     }, { lane });
     expect(after.judgements, 'finalizeHold should record a new judgement').toBeGreaterThan(before);
