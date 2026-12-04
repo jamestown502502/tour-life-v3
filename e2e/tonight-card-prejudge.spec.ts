@@ -29,6 +29,13 @@ test('a show entered late in a session starts with a whole, unjudged chart', asy
   await page.addInitScript(() => {
     for (const k of ['seenRhythmTutorial', 'seenHoldHint', 'seenCueHint']) window.localStorage.setItem(`tourlife.${k}`, '1');
   });
+  // page.clock freezes the frame clock but not the audio clock, and the chart follows the audio.
+  // On a slow runner real seconds pass between two stepped frames, the chart jumps to the music and
+  // notes go by unplayed (master run 2026-12-04). Hold the audio context so the chart runs on the
+  // stepped clock; the audio-anchored chart is covered in q60-reviewer.spec.ts and songClock.test.ts.
+  await page.addInitScript(() => {
+    Object.defineProperty(window.AudioContext.prototype, 'state', { configurable: true, get: () => 'suspended' });
+  });
   await page.clock.install();
   await page.goto('/');
   await waitForActiveScene(page, 'Title', 30000);
