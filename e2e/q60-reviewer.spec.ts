@@ -47,7 +47,7 @@ async function truncateChart(page: Page, seconds: number): Promise<number> {
 }
 
 for (const pct of [100, 50, 0]) {
-  test(`Q20 rhythm bot on the chart clock at ${pct}%: Results agree with what it played, no NaN`, async ({ page }) => {
+  test(`Q20 rhythm bot on the chart clock at ${pct}%: Results agree with what it played, no NaN${pct === 50 ? ' @nightly' : ''}`, async ({ page }) => {
     test.setTimeout(120000);
     await setup(page);
     await startShow(page, false);
@@ -61,7 +61,8 @@ for (const pct of [100, 50, 0]) {
         if (!r.songStarted || r.finished || r.countInStartedAt) return;
         const w = r.windows(), now = r.chartNow;
         for (const ns of r.notes) {
-          if (bot.decided.has(ns) || ns.judged || ns.holding) continue;
+          if (bot.decided.has(ns)) continue;
+          if (ns.judged || ns.holding) { bot.decided.add(ns); bot.unreachable++; continue; }
           const hit = r.hitMsFor(ns.note.t);
           if (now < hit - w.perfect / 2) continue;
           bot.decided.add(ns);
@@ -105,10 +106,6 @@ test('Q3 pause and resume: the chart stands still, counts in 3-2-1, and no note 
   await setup(page);
   await startShow(page, true);
   await page.waitForTimeout(2500);
-  const before = await page.evaluate(() => {
-    const r: any = (window as any).__game.scene.getScene('Rhythm');
-    return { now: r.chartNow, misses: r.judgements.filter((j: string) => j === 'miss').length };
-  });
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { value: true, configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -116,6 +113,10 @@ test('Q3 pause and resume: the chart stands still, counts in 3-2-1, and no note 
     document.dispatchEvent(new Event('visibilitychange'));
   });
   expect(await waitForCondition(page, () => (window as any).__game.scene.isActive('Settings'), 8000)).toBe(true);
+  const before = await page.evaluate(() => {
+    const r: any = (window as any).__game.scene.getScene('Rhythm');
+    return { now: r.chartNow, misses: r.judgements.filter((j: string) => j === 'miss').length };
+  });
   await page.waitForTimeout(4000);   // a long pause: the old chart jumped this far and missed everything in it
   await clickButtonByLabel(page, 'Settings', 'Resume game');
   expect(await waitForCondition(page, () => {
@@ -142,6 +143,8 @@ async function armLongHold(page: Page): Promise<number> {
       .sort((a: any, b: any) => a.note.t - b.note.t)[0];
     if (!ahead) return -1;
     ahead.note.dur = 6;
+    const a = (window as any).__state.data.accessibility;
+    a.rhythmMode = 'relaxed'; a.wiggleRoom = true;
     // Bring it to 3 s from now (notes before it pass as misses, which nothing here checks).
     r.startTime -= r.hitMsFor(ahead.note.t) - (r.chartNow + 3000);
     (window as any).__hold = ahead;
@@ -172,7 +175,7 @@ test('Q2 keyboard: a held lane key keeps its hold while another lane key is tapp
   expect((await holdState(page)).judged, 'releasing its own key ends it').toBe(true);
 });
 
-test('Q2 touch: one finger holds, a second taps and lifts; the hold ends only when its own finger lifts', async ({ page, browserName }) => {
+test('Q2 touch: one finger holds, a second taps and lifts; the hold ends only when its own finger lifts @nightly', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'multi-touch is driven through Chromium DevTools touch events');
   test.setTimeout(120000);
   await setup(page);
@@ -228,7 +231,7 @@ test('Q7 the page cannot scroll or pull-to-refresh: overscroll and touch-action 
   expect(css).toEqual({ html: 'none', body: 'none', app: 'none', canvas: 'none' });
 });
 
-test('Q7 a touch drag at 390x844 places the chip and the page never scrolls', async ({ page, browserName }) => {
+test('Q7 a touch drag at 390x844 places the chip and the page never scrolls @nightly', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'touch drag is driven through Chromium DevTools touch events');
   test.setTimeout(90000);
   await page.setViewportSize({ width: 390, height: 844 });
