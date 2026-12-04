@@ -11,6 +11,7 @@ import { goTo, fadeIn } from './transition';
 import { createButton } from './Button';
 import { State } from '../core/state';
 import { audio, type SfxName } from '../core/audio';
+import { metronomeBeat } from '../game/listening';
 import { getCity, getSong } from '../game/content';
 import { songForVisit, visitIndexFor } from '../game/setlist';
 import {
@@ -114,7 +115,7 @@ export class RhythmScene extends Phaser.Scene {
   private laneFlashes: Phaser.GameObjects.Rectangle[] = [];
   private crowd = 40;
   private finished = false;
-  private metronomeEvent: Phaser.Time.TimerEvent | null = null;
+  private assistBeat = -1;
   private ctx!: PerformanceContext;
   private activeHolds = new Map<number, NoteState>();
   /** Which visit to this city tonight is (0 first, 1 return), fixed at create(). */
@@ -374,8 +375,6 @@ export class RhythmScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.RESUME, () => this.beginCountIn());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.events.off(Phaser.Scenes.Events.RESUME); audio.setCountIn(false); });
 
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.metronomeEvent?.destroy());
-
     // The very first rhythm scene the player ever reaches gets a short, unscored, un-skippable-
     // but-unpunishing practice pass before the real song. `this.finished = true` here is load-
     // bearing: update() no-ops entirely while it's true, so with this.notes/this.cues still
@@ -393,10 +392,13 @@ export class RhythmScene extends Phaser.Scene {
       // for this project's documented timer starvation.
       const startedAt = Date.now();
       this.practiceWatchdogUntil = startedAt + PRACTICE_PASS_WATCHDOG_MS;
+      audio.focusCues(true);   // the city bed has another tempo than the count the player is learning
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => audio.focusCues(false));
       const handOff = () => {
         if (this.practiceHandedOff) return;
         this.practiceHandedOff = true;
         this.practiceWatchdogUntil = 0;
+        audio.focusCues(false);
         this.prepareChart(city, song);
         this.showTonightCard(city, () => this.beginRealSong(city, song));
       };
@@ -469,7 +471,7 @@ export class RhythmScene extends Phaser.Scene {
       markRhythmTutorialSeen();
     }
 
-    if (State.data.accessibility.audioAssist) this.startMetronome(song.bpm);
+    this.assistBeat = -1;
     // this.game.loop.time, NOT this.time.now. A Phaser Clock only writes `now` during its
     // update() ticks, so inside create() it is STALE — 0 on a scene's first ever run, or the
     // value from the last time this (reused) scene ran. Reading it here set startTime to ~1200
@@ -606,15 +608,14 @@ export class RhythmScene extends Phaser.Scene {
     });
   }
 
-  private startMetronome(bpm: number): void {
-    const beatMs = (60 / bpm) * 1000;
-    let beatCount = 0;
-    this.metronomeEvent = this.time.addEvent({
-      // Same stale-Clock reason as startTime above — this runs from create() too, and a wrong
-      // phase here would put the metronome off-beat against the song it is meant to track.
-      delay: beatMs, startAt: beatMs - ((this.game.loop.time + 1200) % beatMs), loop: true,
-      callback: () => { audio.playSfx(beatCount % 4 === 0 ? 'metronomeAccent' : 'metronome'); beatCount++; },
-    });
+  /** The assist metronome follows the chart clock, which follows the song. On its own scene timer
+   *  it drifted from the track and clicked on through the resume count-in. */
+  private tickMetronome(chartSec: number): void {
+    if (!State.data.accessibility.audioAssist) return;
+    const at = metronomeBeat(chartSec, this.bpm);
+    if (!at || at.beat <= this.assistBeat) return;
+    this.assistBeat = at.beat;
+    audio.playSfx(at.accent ? 'metronomeAccent' : 'metronome');
   }
 
   update(): void {
@@ -635,6 +636,7 @@ export class RhythmScene extends Phaser.Scene {
     const now = this.clock ? this.clock.tick(this.game.loop.time, audio.reading()) : this.time.now;
     this.chartNow = now;
     const t = (now - this.startTime) / 1000;
+    if (!this.countInStartedAt) this.tickMetronome(t);
     const windows = this.windows();
     this.settleMates(now);
     const tex = this.laneTex ?? (this.laneTex = ensureLaneTextures(this, LANE_W));
@@ -1104,7 +1106,6 @@ export class RhythmScene extends Phaser.Scene {
   private finish(): void {
     this.finished = true;
     this.releaseAllHolds();
-    this.metronomeEvent?.destroy();
     audio.stopMusic();
     // A song plays once per tour (setlist.ts): let its decoded track go (Q15, src/core/songTracks.ts).
     releaseSongTrack(this.game, this.ctx.songId);

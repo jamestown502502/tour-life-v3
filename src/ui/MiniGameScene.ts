@@ -27,7 +27,7 @@ import { addMenuButton } from './MenuButton';
 import type { MiniGameDef, MiniGameQuestion, MiniGameReward } from '../../content/schema';
 import { minigamePlayedFlag, timingRoundsForHarmony } from '../game/minigame';
 import { fillTemplate, DEFAULT_LEDGER, resolveSplit, resolvePricing, resolvePerDiem, resolveGearCall, resolveExchange, exchangeWorking, exchangeCalcQuestion, doorTake, breakEvenTurnout, demandAt, perDiemForecast, type LedgerOutcome } from '../game/ledger';
-import { chordFrequencies, splitChord, transposeQuestion, QUALITY_LABELS, QUALITY_HINTS } from '../core/musicTheory';
+import { splitChord, transposeQuestion, QUALITY_LABELS, QUALITY_HINTS } from '../core/musicTheory';
 import { rapportFor, RAPPORT_LABEL, HOST_NAMES, quietLine, wrongToRemove, chordHint, transposeHint, meterHint, tempoHint, splitHint, pricingHint, perDiemHint, gearHint, setlistHint, type Rapport } from '../game/bandHelp';
 import { getSong } from '../game/content';
 import { makeRng } from '../core/rng';
@@ -37,6 +37,8 @@ import { drawHand, bestSet, segue, arc, scoreSet, setTier, CIRCLE_MAJORS, CIRCLE
 import { haulOffers, bestHaul, playDay, doorPay, breakEven, turnoutFor, haulTier, HAUL_DAYS, HAUL_FLOAT, MOTEL, TIRED_MAX, TIRED_TURNOUT, HAUL_LESSON, type Deal, type Bed } from '../game/longhaul';
 import { problemSequence, channelLevel, inPocket, masterLevel, mixOutcome, MIX_CHANNELS, POCKET, CLIP_AT, FADER_MAX, FIX_WINDOW, PROBLEM_GAP, DRIVE, PROBLEM_LINE, type MixProblem } from '../game/mixdesk';
 import { gainVerdict, GAIN_FEEDBACK, GAIN_CHANNELS, isHeavy, packIssue, SIGNAL_CHAIN, takeawayFor, MINIGAME_SKILL, MINIGAME_TRANSFER, hostReaction, priorHosted, type Tier } from '../game/craft';
+import { LISTENING_TYPES, CUE_LEAD_SEC, soundWarning, INTERVAL_LADDER, intervalCue, chordCue, transposedCue, METERS, meterClicks, claveCue } from '../game/listening';
+import { bedForCity } from '../game/ambience';
 
 const HELP_TEXT: Record<MiniGameDef['type'], string> = {
   timing: 'Set the level: tap when the needle is in the gold sweet spot. Left of it is too quiet (hiss), right of it clips (distortion). No penalty for missing.',
@@ -66,6 +68,7 @@ const HELP_TEXT: Record<MiniGameDef['type'], string> = {
 // and theory game added later waited for a tap forever. These are their safety timers.
 const THEORY_IDLE_MS = 25000;
 const LEDGER_IDLE_MS = 45000;
+const SIGNAL_NOTES = [440, 523.25, 659.25, 783.99];   // A C E G
 
 export class MiniGameScene extends Phaser.Scene {
   constructor() { super('MiniGame'); }
@@ -267,7 +270,14 @@ export class MiniGameScene extends Phaser.Scene {
     const roundsLabel = est.rounds > 1 ? `${est.rounds} rounds` : 'one round';
     this.contentLayer.add(this.add.text(W / 2, skillY + 34, `About ${secs} seconds · ${roundsLabel}${this.practice ? ' · practice, nothing at stake' : ' · no way to fail'}`,
       textStyle('small', { fontSize: '14px', color: PALETTE_HEX.plum, align: 'center', wordWrap: { width: W - 160 } })).setOrigin(0.5));
-    const startY = skillY + 68;
+    let startY = skillY + 68;
+    if (LISTENING_TYPES.has(this.mg.type)) {
+      const warning = soundWarning(audio.volumes);
+      const note = this.add.text(W / 2, skillY + 56, warning ?? 'Sound needed. The music stops so you can listen.',
+        textStyle('small', { fontSize: '16px', fontStyle: warning ? '700' : '400', color: PALETTE_HEX.plum, wordWrap: { width: W - 160 }, align: 'center' })).setOrigin(0.5, 0);
+      this.contentLayer.add(note);
+      startY = note.y + note.height + 14;
+    }
     if (startY + 66 + 14 > 600) { cardImg.destroy(); this.contentLayer.sendToBack(this.card(300, startY + 80 - 300)); }
     this.contentLayer.add(createButton(this, W / 2 - 130, startY, 260, 66, 'Start', () => this.beginGame(), { fillColor: 0x3e7c7b }));
   }
@@ -281,7 +291,9 @@ export class MiniGameScene extends Phaser.Scene {
     // in create() so the intro card stays under the city's bed and the switch lands with the
     // first round. The city's own ambience is restored on the way out by CityScene.create(),
     // which calls playAmbience unconditionally when the return transition lands.
-    if (this.mg.chordProgression && this.mg.bpm) {
+    // An ear exercise is the only music playing (src/game/listening.ts).
+    if (LISTENING_TYPES.has(this.mg.type)) audio.stopMusic();
+    else if (this.mg.chordProgression && this.mg.bpm) {
       audio.playAmbience(parseChordProgression(this.mg.chordProgression), this.mg.bpm, this.mg.waveform ?? 'triangle');
     }
     if (this.mg.type === 'timing') this.runTimingRound();
@@ -633,7 +645,7 @@ export class MiniGameScene extends Phaser.Scene {
       pad.setAlpha(1).setStrokeStyle(strong ? 6 : 4, PALETTE.cream, 1);
       this.tweens.add({ targets: pad, scaleX: 1.08, scaleY: 1.08, duration: 110, yoyo: true, ease: 'Quad.easeOut' });
       spawnRingPulse(this, pad.x + padW / 2, pad.y + padH / 2, PALETTE.cream);
-      audio.playSfx(i % 2 === 0 ? 'perfect' : 'ok');
+      audio.playPitch(SIGNAL_NOTES[i], 0.18, 0, 'triangle', 0.35);   // a note per pad, so the pattern can be heard too
       this.time.delayedCall(240, () => pad.setAlpha(0.92).setStrokeStyle(3, PALETTE.cream, 0.9));
     };
     const nextRound = (): void => { this.sequenceRound++; this.runSequenceRound(); };
@@ -1075,6 +1087,11 @@ export class MiniGameScene extends Phaser.Scene {
     this.outcomeGood = good;
     this.outcomePerfect = perfect && good;
     this.clearContent();
+    if (LISTENING_TYPES.has(this.mg.type)) {
+      audio.stopCues();
+      const bed = bedForCity(this.cityId, State.data.seed, []);
+      audio.playAmbience(bed.chords, bed.bpm, bed.waveform);
+    }
     // A result header above the outro (2026-10-02, "clear feedback after mini-games"): a tier
     // title, one to three stars, the score where there is one, and what the result earned, so the
     // ending says how you did against the goal instead of only how the moment felt.
@@ -1205,26 +1222,9 @@ export class MiniGameScene extends Phaser.Scene {
     }
     this.clearContent();
 
-    // Ordered easiest-first: an octave and a unison are unmistakable, a fifth is the next most
-    // distinct, and thirds (the major/minor pair that decides whether music sounds bright or sad)
-    // come last, because telling those two apart is the actual skill.
-    const LADDER: { semitones: number; name: string; anchor: string }[][] = [
-      [{ semitones: 12, name: 'Octave', anchor: 'the same note higher up' },
-       { semitones: 7, name: 'Fifth', anchor: 'the gap between two open guitar strings' },
-       { semitones: 0, name: 'Unison', anchor: 'the same note twice, which is what being in tune sounds like' }],
-      [{ semitones: 7, name: 'Fifth', anchor: 'the opening leap of Twinkle, Twinkle' },
-       { semitones: 5, name: 'Fourth', anchor: 'the first two notes of Here Comes the Bride' },
-       { semitones: 12, name: 'Octave', anchor: 'the same note an octave up' }],
-      [{ semitones: 4, name: 'Major third', anchor: 'the bright one, and the reason a major chord sounds happy' },
-       { semitones: 3, name: 'Minor third', anchor: 'the sad one, and the reason a minor chord aches' },
-       { semitones: 7, name: 'Fifth', anchor: 'wide and open, neither bright nor sad' }],
-      [{ semitones: 3, name: 'Minor third', anchor: 'the interval that makes a chord sound sad' },
-       { semitones: 4, name: 'Major third', anchor: 'the interval that makes a chord sound bright' },
-       { semitones: 2, name: 'Major second', anchor: 'one step, the smallest gap on offer here' }],
-    ];
-    const set = LADDER[Math.min(this.theoryRound, LADDER.length - 1)];
+    const set = INTERVAL_LADDER[Math.min(this.theoryRound, INTERVAL_LADDER.length - 1)];
     const answer = set[this.theoryRng.int(0, set.length)];
-    const root = 220 * Math.pow(2, this.theoryRng.int(0, 5) / 12); // vary the starting pitch
+    const [low, high] = intervalCue(this.theoryRng.int(0, 5), answer.semitones); // vary the starting pitch
 
     this.contentLayer.add(addTextScrim(this, W / 2, 250, W - 60, 116));
     this.contentLayer.add(this.add.text(W / 2, 226, 'Which interval was that?',
@@ -1233,13 +1233,15 @@ export class MiniGameScene extends Phaser.Scene {
       textStyle('small', { color: PALETTE_HEX.gold, wordWrap: { width: W - 120 }, align: 'center' })).setOrigin(0.5);
     this.contentLayer.add(hint);
 
-    const playPair = (): void => {
-      audio.playPitch(root, 0.7, 0, 'triangle');
-      audio.playPitch(root * Math.pow(2, answer.semitones / 12), 0.7, 0.85, 'triangle');
+    const playPair = (lead = 0.08): void => {
+      audio.stopCues();
+      audio.playPitch(low, 0.7, lead, 'triangle');
+      audio.playPitch(high, 0.7, lead + 0.85, 'triangle');
     };
-    playPair();
+    playPair(CUE_LEAD_SEC);
+    let idle: Phaser.Time.TimerEvent | null = null;
     this.contentLayer.add(createButton(this, W / 2 - 110, 320, 220, 58, 'Hear it again',
-      () => playPair(), { fillColor: PALETTE.plum, fontSize: '17px' }));
+      () => { playPair(); idle?.reset({ delay: THEORY_IDLE_MS, callback: idle.callback }); }, { fillColor: PALETTE.plum, fontSize: '17px' }));
 
     let answered = false;
     set.forEach((option, i) => {
@@ -1259,7 +1261,7 @@ export class MiniGameScene extends Phaser.Scene {
       }, { fillColor: PALETTE.teal, fontSize: '19px' });
       this.contentLayer.add(btn);
     });
-    this.time.delayedCall(THEORY_IDLE_MS, () => {
+    idle = this.time.delayedCall(THEORY_IDLE_MS, () => {
       if (answered) return;
       answered = true;
       hint.setText(`Moving on - that was a ${answer.name.toLowerCase()}: ${answer.anchor}.`);
@@ -1296,19 +1298,20 @@ export class MiniGameScene extends Phaser.Scene {
     this.contentLayer.add(addTextScrim(this, W / 2, 236, W - 60, 108));
     this.contentLayer.add(this.add.text(W / 2, 214, 'Which pattern did you hear?',
       textStyle('h2', { color: PALETTE_HEX.cream })).setOrigin(0.5));
-    const hint = this.add.text(W / 2, 254, `Question ${this.theoryRound + 1} of ${rounds} - filled dots are strokes`,
+    const hint = this.add.text(W / 2, 254, `Question ${this.theoryRound + 1} of ${rounds} - four low clicks count you in. Dots are strokes.`,
       textStyle('small', { color: PALETTE_HEX.gold, wordWrap: { width: W - 120 }, align: 'center' })).setOrigin(0.5);
     this.contentLayer.add(hint);
 
     const STEP = 0.19; // seconds per sixteenth slot -- was 0.24, which read as slower than any
                        // clave is actually played and made the pattern easier to count than hear.
-    const playPattern = (grid: string): void => {
-      const offsets = P(grid).map((on, i) => (on ? i * STEP : -1)).filter((t) => t >= 0);
-      audio.playRhythm(offsets);
+    const playPattern = (grid: string, lead = 0.08): void => {
+      audio.stopCues();
+      for (const c of claveCue(grid, STEP)) audio.playPitch(c.countIn ? 520 : 1100, c.countIn ? 0.05 : 0.09, lead + c.at, 'square', c.countIn ? 0.25 : 0.5);
     };
-    playPattern(answer.grid);
+    playPattern(answer.grid, CUE_LEAD_SEC);
+    let idle: Phaser.Time.TimerEvent | null = null;
     this.contentLayer.add(createButton(this, W / 2 - 110, 306, 220, 58, 'Hear it again',
-      () => playPattern(answer.grid), { fillColor: PALETTE.plum, fontSize: '17px' }));
+      () => { playPattern(answer.grid); idle?.reset({ delay: THEORY_IDLE_MS, callback: idle.callback }); }, { fillColor: PALETTE.plum, fontSize: '17px' }));
 
     let answered = false;
     pool.forEach((option, i) => {
@@ -1336,7 +1339,7 @@ export class MiniGameScene extends Phaser.Scene {
       }, { fillColor: PALETTE.teal, fontSize: '16px' });
       this.contentLayer.add(btn);
     });
-    this.time.delayedCall(THEORY_IDLE_MS, () => {
+    idle = this.time.delayedCall(THEORY_IDLE_MS, () => {
       if (answered) return;
       answered = true;
       hint.setText(`Moving on - that was the ${answer.name}: ${answer.note}.`);
@@ -1541,8 +1544,14 @@ export class MiniGameScene extends Phaser.Scene {
     return hint;
   }
 
+  /** `delay` 0 replaces whatever is sounding; a later delay queues behind it. */
+  private playChord(freqs: number[], delay = 0): void {
+    if (!delay) audio.stopCues();
+    for (const f of freqs) audio.playPitch(f, 1.1, delay || 0.08, 'triangle', 0.7 / freqs.length);
+  }
+
   private playChordSymbol(symbol: string, delay = 0): void {
-    for (const f of chordFrequencies(symbol, 3)) audio.playPitch(f, 1.1, delay, 'triangle');
+    this.playChord(chordCue(symbol), delay);
   }
 
   private theoryDone(rounds: number): boolean {
@@ -1564,8 +1573,9 @@ export class MiniGameScene extends Phaser.Scene {
     const symbol = `${root}${answer}`;
     const hint = this.theoryFrame('What kind of chord was that?', rounds);
     if (this.mg.copy?.setup) hint.setText(this.copyText('setup', '', { round: this.theoryRound + 1, rounds }));
-    this.playChordSymbol(symbol);
-    this.contentLayer.add(createButton(this, W / 2 - 110, 320, 220, 58, 'Hear it again', () => this.playChordSymbol(symbol), { fillColor: PALETTE.plum, fontSize: '17px' }));
+    this.playChordSymbol(symbol, CUE_LEAD_SEC);
+    let idle: Phaser.Time.TimerEvent | null = null;
+    this.contentLayer.add(createButton(this, W / 2 - 110, 320, 220, 58, 'Hear it again', () => { this.playChordSymbol(symbol); idle?.reset({ delay: THEORY_IDLE_MS, callback: idle.callback }); }, { fillColor: PALETTE.plum, fontSize: '17px' }));
     let answered = false;
     const opts: { key: string; btn: Phaser.GameObjects.Container }[] = [];
     const dimmed = new Set<string>();
@@ -1583,7 +1593,7 @@ export class MiniGameScene extends Phaser.Scene {
     });
     for (const o of opts) this.contentLayer.add(o.btn);
     this.offerHelp(this.hostStrip(), () => { this.dimWrong(opts, answer, dimmed); this.playChordSymbol(symbol); return chordHint(this.mg.hostBandmate!); }, W - 196, 320);
-    this.time.delayedCall(THEORY_IDLE_MS, () => {
+    idle = this.time.delayedCall(THEORY_IDLE_MS, () => {
       if (answered) return;
       answered = true;
       hint.setText(`Moving on - that was ${QUALITY_LABELS[answer].toLowerCase()}: ${QUALITY_HINTS[answer]}.`);
@@ -1605,8 +1615,10 @@ export class MiniGameScene extends Phaser.Scene {
     const options = this.theoryRng.shuffle(unshuffled);
     const hint = this.theoryFrame(`Move ${from} ${move.name}`, rounds);
     hint.setText(this.copyText('setup', `Question ${this.theoryRound + 1} of ${rounds} - Mira's voice is shot tonight; the set moves ${move.name}. Which chord does ${from} become?`, { round: this.theoryRound + 1, rounds, from, move: move.name }));
-    this.playChordSymbol(from);
-    this.contentLayer.add(createButton(this, W / 2 - 110, 320, 220, 58, `Hear ${from}`, () => this.playChordSymbol(from), { fillColor: PALETTE.plum, fontSize: '17px' }));
+    this.playChordSymbol(from, CUE_LEAD_SEC);
+    const playMove = (): void => { this.playChordSymbol(from); this.playChord(transposedCue(from, move.semis), 1.3); };
+    let idle: Phaser.Time.TimerEvent | null = null;
+    this.contentLayer.add(createButton(this, W / 2 - 110, 320, 220, 58, `Hear ${from}`, () => { this.playChordSymbol(from); idle?.reset({ delay: THEORY_IDLE_MS, callback: idle.callback }); }, { fillColor: PALETTE.plum, fontSize: '17px' }));
     let answered = false;
     const opts: { key: string; btn: Phaser.GameObjects.Container }[] = [];
     const dimmed = new Set<string>();
@@ -1617,21 +1629,19 @@ export class MiniGameScene extends Phaser.Scene {
         const right = opt === answer;
         if (right) { this.theoryHits++; spawnPerfectSpark(this, W / 2, 400); hitstop(this, 40); } else shake(this, 3);
         const { quality } = splitChord(from);
-        hint.setText(right ? `Yes - ${from} ${move.name} is ${answer}${quality ? ' (same quality, new root)' : ''}.` : `${from} ${move.name} is ${answer}, not ${opt}. Same shape, ${Math.abs(move.semis)} fret${Math.abs(move.semis) === 1 ? '' : 's'} over.`);
-        this.playChordSymbol(from);
-        this.playChordSymbol(answer, 0.9);
+        hint.setText(right ? `Yes - ${from} ${move.name} is ${answer}${quality ? ' (same quality, new root)' : ''}.` : `${from} ${move.name} is ${answer}, not ${opt}. That move is ${Math.abs(move.semis)} half step${Math.abs(move.semis) === 1 ? '' : 's'} ${move.semis < 0 ? 'down' : 'up'}.`);
+        playMove();
         this.theoryRound++;
         this.time.delayedCall(readingMs(hint.text, 2600), () => this.runTransposeRound());
       }, { fillColor: PALETTE.teal, fontSize: '22px' }) });
     });
     for (const o of opts) this.contentLayer.add(o.btn);
     this.offerHelp(this.hostStrip(), () => { this.dimWrong(opts, answer, dimmed); return transposeHint(this.mg.hostBandmate!, move.semis); }, W - 196, 320);
-    this.time.delayedCall(THEORY_IDLE_MS, () => {
+    idle = this.time.delayedCall(THEORY_IDLE_MS, () => {
       if (answered) return;
       answered = true;
       hint.setText(`Moving on - ${from} ${move.name} is ${answer}.`);
-      this.playChordSymbol(from);
-      this.playChordSymbol(answer, 0.9);
+      playMove();
       this.theoryRound++;
       this.time.delayedCall(readingMs(hint.text, 2600), () => this.runTransposeRound());
     });
@@ -1640,22 +1650,16 @@ export class MiniGameScene extends Phaser.Scene {
   private runMeterRound(): void {
     const rounds = this.mg.theoryRounds ?? 3;
     if (this.theoryDone(rounds)) return;
-    const METERS = [
-      { name: '4/4', beats: 4, step: 0.5, accents: [0], note: 'four even beats, the heaviest on one - almost everything on the radio' },
-      { name: '3/4', beats: 3, step: 0.5, accents: [0], note: 'ONE two three, ONE two three - a waltz, a lullaby, a slow sway' },
-      { name: '6/8', beats: 6, step: 0.25, accents: [0, 3], note: 'six quick pulses in two groups of three - a lilt, a rolling feel' },
-    ];
     const answer = METERS[this.theoryRng.int(0, METERS.length)];
-    const play = () => {
-      for (let bar = 0; bar < 2; bar++) for (let b = 0; b < answer.beats; b++) {
-        const t = (bar * answer.beats + b) * answer.step;
-        audio.playPitch(answer.accents.includes(b) ? 1320 : 880, answer.accents.includes(b) ? 0.12 : 0.07, t, 'square');
-      }
+    const play = (lead = 0.08) => {
+      audio.stopCues();
+      for (const c of meterClicks(answer)) audio.playPitch(c.freq, c.dur, lead + c.at, 'square');
     };
     const hint = this.theoryFrame('What time signature was that?', rounds);
     hint.setText(this.copyText('setup', `Question ${this.theoryRound + 1} of ${rounds} - Phillip counts it in. Feel where the heavy beat lands.`, { round: this.theoryRound + 1, rounds }));
-    play();
-    this.contentLayer.add(createButton(this, W / 2 - 110, 320, 220, 58, 'Hear it again', play, { fillColor: PALETTE.plum, fontSize: '17px' }));
+    play(CUE_LEAD_SEC);
+    let idle: Phaser.Time.TimerEvent | null = null;
+    this.contentLayer.add(createButton(this, W / 2 - 110, 320, 220, 58, 'Hear it again', () => { play(); idle?.reset({ delay: THEORY_IDLE_MS, callback: idle.callback }); }, { fillColor: PALETTE.plum, fontSize: '17px' }));
     let answered = false;
     const opts: { key: string; btn: Phaser.GameObjects.Container }[] = [];
     const dimmed = new Set<string>();
@@ -1674,10 +1678,10 @@ export class MiniGameScene extends Phaser.Scene {
     this.offerHelp(this.hostStrip(), () => {
       this.dimWrong(opts, answer.name, dimmed);
       // the host claps only the heavy beats of the count-in
-      for (let bar = 0; bar < 2; bar++) for (const a of answer.accents) audio.playPitch(1760, 0.1, (bar * answer.beats + a) * answer.step, 'triangle');
+      for (let bar = 0; bar < 2; bar++) for (const a of answer.accents) audio.playPitch(1760, 0.1, 0.08 + (bar * answer.beats + a) * answer.step, 'triangle');
       return meterHint(this.mg.hostBandmate!);
     }, W - 196, 320);
-    this.time.delayedCall(THEORY_IDLE_MS, () => {
+    idle = this.time.delayedCall(THEORY_IDLE_MS, () => {
       if (answered) return;
       answered = true;
       hint.setText(`Moving on - that was ${answer.name}: ${answer.note}.`);
@@ -1693,12 +1697,12 @@ export class MiniGameScene extends Phaser.Scene {
     if (this.theoryDone(rounds)) return;
     const target = getCity(this.cityId).tempo + this.theoryRng.int(-14, 15);
     const beat = 60 / target;
-    const play = () => { for (let i = 0; i < 8; i++) audio.playPitch(i % 4 === 0 ? 1320 : 880, 0.07, i * beat, 'square'); };
+    const play = (lead = 0.08) => { audio.stopCues(); for (let i = 0; i < 8; i++) audio.playPitch(i % 4 === 0 ? 1320 : 880, 0.07, lead + i * beat, 'square'); };
     const hint = this.theoryFrame('Find the tempo', rounds);
     hint.setText(this.copyText('setup', `Round ${this.theoryRound + 1} of ${rounds} - the crowd claps at one speed. Tap the pad along with it, at least five times.`, { round: this.theoryRound + 1, rounds }));
-    play();
+    play(CUE_LEAD_SEC);
     this.tempoTaps = [];
-    this.contentLayer.add(createButton(this, W / 2 - 110, 320, 220, 58, 'Hear it again', play, { fillColor: PALETTE.plum, fontSize: '17px' }));
+    this.contentLayer.add(createButton(this, W / 2 - 110, 320, 220, 58, 'Hear it again', () => play(), { fillColor: PALETTE.plum, fontSize: '17px' }));
     const pad = this.add.rectangle(W / 2, 560, 360, 240, PALETTE.terracotta, 0.95).setStrokeStyle(4, PALETTE.cream, 0.9).setInteractive({ useHandCursor: true });
     this.contentLayer.add(pad);
     const readout = this.add.text(W / 2, 560, 'TAP', textStyle('h1', { fontSize: '34px', color: PALETTE_HEX.cream })).setOrigin(0.5);
@@ -1725,7 +1729,7 @@ export class MiniGameScene extends Phaser.Scene {
     };
     pad.on('pointerdown', () => {
       if (settled) return;
-      this.tempoTaps.push(this.time.now);
+      this.tempoTaps.push(performance.now());   // real time: the frame clock rounds taps to the frame rate
       audio.playSfx('tap');
       spawnRingPulse(this, W / 2, 560, PALETTE.cream);
       readout.setText(`${this.tempoTaps.length} / 6`);

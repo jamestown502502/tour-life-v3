@@ -200,7 +200,9 @@ export class SettingsScene extends Phaser.Scene {
     // Calibration needs live audio. If Settings is holding the context (opened mid-song), release
     // it: the song resumes quietly underneath, which is the pre-fix behavior for this rare path.
     audio.holdAll(false);
+    audio.focusCues(true);   // only the clicks: music under them pulls the taps to its own beat
     const overlay = this.add.container(0, 0).setDepth(200);
+    overlay.once(Phaser.GameObjects.Events.DESTROY, () => audio.focusCues(false));
     overlay.add(this.add.rectangle(0, 0, W, this.cameras.main.height, 0x1a2436, 0.94).setOrigin(0, 0).setInteractive());
     const title = this.add.text(W / 2, 300, 'Tap along with the clicks you hear', textStyle('h2')).setOrigin(0.5);
     const dot = this.add.circle(W / 2, 420, 26, 0x8a6fa3, 1);
@@ -252,6 +254,7 @@ export class SettingsScene extends Phaser.Scene {
       tapZone.destroy();
       tapLabel.destroy();
       dot.destroy();
+      audio.focusCues(false);
       const offset = computeCalibrationOffset(deltas);
       if (deltas.length < MIN_CALIBRATION_TAPS) {
         title.setText('Not enough taps to measure — try again anytime');

@@ -18,6 +18,7 @@ class AudioSystem {
   private spotFilter!: BiquadFilterNode;
   private spotGain!: GainNode;
   private spotNodes: AudioScheduledSourceNode[] = [];
+  private cueBus: GainNode | null = null;
 
   volumes = { master: 1, music: 0.7, sfx: 0.9, metronome: 0.6 };
 
@@ -173,6 +174,22 @@ class AudioSystem {
     node.gain.setTargetAtTime(value, this.ctx.currentTime, 0.02);
   }
 
+  /** Everything but silence off the music bus while the player has to hear something else (tap-along
+   *  calibration, the practice count). */
+  focusCues(on: boolean): void {
+    if (!this.ctx) return;
+    this.musicGain.gain.setTargetAtTime(on ? this.volumes.music * 0.06 : this.volumes.music, this.ctx.currentTime, 0.1);
+  }
+
+  /** Silences every pitch still sounding or scheduled, so a replay never stacks on the last one. */
+  stopCues(): void {
+    const old = this.cueBus;
+    if (!old || !this.ctx) return;
+    this.cueBus = null;
+    old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
+    window.setTimeout(() => old.disconnect(), 120);
+  }
+
   /** Duck music bus during dialogue (-6dB), restore after. */
   duckMusic(on: boolean): void {
     if (!this.ctx) return;
@@ -227,7 +244,7 @@ class AudioSystem {
    *
    *  Scheduled on the AudioContext clock (delaySeconds), never a scene timer: a two-note interval
    *  whose gap wanders with the frame rate is not the same exercise. */
-  playPitch(freq: number, durationSec = 0.8, delaySeconds = 0, waveform: OscillatorType = 'triangle'): void {
+  playPitch(freq: number, durationSec = 0.8, delaySeconds = 0, waveform: OscillatorType = 'triangle', peak = 0.5): void {
     if (!this.ctx) return;
     const ctx = this.ctx;
     const t0 = ctx.currentTime + delaySeconds;
@@ -238,11 +255,12 @@ class AudioSystem {
     // A soft attack and release: a hard gate on a pure tone reads as a click, and the click is
     // easier to time off than the pitch is to hear.
     gain.gain.setValueAtTime(0, t0);
-    gain.gain.linearRampToValueAtTime(0.5, t0 + 0.04);
-    gain.gain.setValueAtTime(0.5, t0 + durationSec - 0.12);
+    gain.gain.linearRampToValueAtTime(peak, t0 + Math.min(0.04, durationSec / 3));
+    gain.gain.setValueAtTime(peak, t0 + Math.max(durationSec / 3, durationSec - 0.12));
     gain.gain.linearRampToValueAtTime(0, t0 + durationSec);
     osc.connect(gain);
-    gain.connect(this.sfxGain);
+    if (!this.cueBus) { this.cueBus = ctx.createGain(); this.cueBus.connect(this.sfxGain); }
+    gain.connect(this.cueBus);
     osc.start(t0);
     osc.stop(t0 + durationSec + 0.02);
   }
