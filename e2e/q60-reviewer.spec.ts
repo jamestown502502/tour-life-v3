@@ -57,6 +57,8 @@ for (const pct of [100, 50, 0]) {
       const bot = { decided: new Set(), attempts: 0, landed: 0, skipped: 0, unreachable: 0, i: 0,
         pre: r.judgements.length, preMiss: r.judgements.filter((j: string) => j === 'miss').length };
       (window as any).__bot = bot;
+      // Notes the show judged before this hook existed are in `pre`, not the bot's to count.
+      for (const ns of r.notes) if (ns.judged || ns.holding) bot.decided.add(ns);
       r.events.on('postupdate', () => {
         if (!r.songStarted || r.finished || r.countInStartedAt) return;
         const w = r.windows(), now = r.chartNow;
