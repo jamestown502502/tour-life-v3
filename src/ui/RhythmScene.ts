@@ -12,6 +12,9 @@ import { createButton } from './Button';
 import { State } from '../core/state';
 import { audio, type SfxName } from '../core/audio';
 import { metronomeBeat } from '../game/listening';
+import { inputTime, SilenceWatch } from '../game/songClock';
+import { timingWord } from '../game/rhythm';
+import { autoPause } from './backButton';
 import { getCity, getSong } from '../game/content';
 import { songForVisit, visitIndexFor } from '../game/setlist';
 import {
@@ -116,6 +119,8 @@ export class RhythmScene extends Phaser.Scene {
   private crowd = 40;
   private finished = false;
   private assistBeat = -1;
+  private tickWall = 0;
+  private silence = new SilenceWatch();
   private ctx!: PerformanceContext;
   private activeHolds = new Map<number, NoteState>();
   /** Which visit to this city tonight is (0 first, 1 return), fixed at create(). */
@@ -342,7 +347,7 @@ export class RhythmScene extends Phaser.Scene {
     // per arrangement -- was PHYSICALLY UNHITTABLE: the second finger's pointerdown was never
     // dispatched, and the note it was aimed at could only ever be judged a miss. Reported live as
     // 35-40% of notes missed on charts the player was otherwise reading fine.
-    this.input.addPointer(2);
+    this.input.addPointer(song.lanes);   // a finger per lane: three pointers ignored the fourth
 
     for (let l = 0; l < song.lanes; l++) {
       // Tap zone: the whole lane below the spawn area, so a thumb resting anywhere in the lane's
@@ -472,6 +477,7 @@ export class RhythmScene extends Phaser.Scene {
     }
 
     this.assistBeat = -1;
+    this.silence = new SilenceWatch();
     // this.game.loop.time, NOT this.time.now. A Phaser Clock only writes `now` during its
     // update() ticks, so inside create() it is STALE — 0 on a scene's first ever run, or the
     // value from the last time this (reused) scene ran. Reading it here set startTime to ~1200
@@ -633,8 +639,11 @@ export class RhythmScene extends Phaser.Scene {
     // the song has started (2026-10-10).
     if (!this.songStarted) return;
     if (this.countInStartedAt) this.tickCountIn();
-    const now = this.clock ? this.clock.tick(this.game.loop.time, audio.reading()) : this.time.now;
+    const reading = audio.reading();
+    const now = this.clock ? this.clock.tick(this.game.loop.time, reading) : this.time.now;
     this.chartNow = now;
+    this.tickWall = performance.now();
+    if (this.silence.tick(this.tickWall, !!this.clock?.audioSeen, reading)) autoPause(this.game);
     const t = (now - this.startTime) / 1000;
     if (!this.countInStartedAt) this.tickMetronome(t);
     const windows = this.windows();
@@ -838,7 +847,7 @@ export class RhythmScene extends Phaser.Scene {
   private attemptHit(lane: number, owner: string): void {
     if (!this.songStarted) return;   // the chart is ready under the Tonight card, but not playing yet
     if (this.countInStartedAt) return;   // counting back in: the chart is standing still (Q3)
-    const now = this.chartNow;
+    const now = this.inputNow();
     const windows = this.windows();
     let best: NoteState | null = null;
     let bestDelta = Infinity;
@@ -854,6 +863,10 @@ export class RhythmScene extends Phaser.Scene {
     if ((this.perks?.windowScale ?? 1) > 1 && Math.abs(delta) > windows.ok / this.perks.windowScale) this.perkCallout('phillip', lane, 'Phillip keeps you on time');
     if (best.note.type === 'hold') this.beginHold(best, delta, now, owner);
     else this.judgeNote(best, delta);
+  }
+
+  private inputNow(): number {
+    return this.countInStartedAt ? this.chartNow : inputTime(this.chartNow, performance.now() - this.tickWall);
   }
 
   private beginHold(ns: NoteState, startDelta: number, now: number, owner: string): void {
@@ -885,7 +898,7 @@ export class RhythmScene extends Phaser.Scene {
 
   /** One finger or key let go: only the holds it started end (Q2). */
   private releaseHolds(owner: string): void {
-    const now = this.chartNow;
+    const now = this.inputNow();
     for (const [lane, ns] of this.activeHolds) {
       if (ns.holdOwner !== owner) continue;
       this.finalizeHold(ns, now);
@@ -915,7 +928,7 @@ export class RhythmScene extends Phaser.Scene {
     const windows = this.windows();
     const judgement = judgeHit(deltaMs, windows);
     if (judgement !== 'miss' && !State.data.accessibility.autoplay) this.hitDeltas.push(deltaMs);
-    this.applyJudgement(judgement, ns.note.l);
+    this.applyJudgement(judgement, ns.note.l, deltaMs);
     ns.sprite?.destroy();
   }
 
@@ -925,7 +938,7 @@ export class RhythmScene extends Phaser.Scene {
     ns.sprite?.destroy();
   }
 
-  private applyJudgement(judgement: HitJudgement, lane: number): void {
+  private applyJudgement(judgement: HitJudgement, lane: number, deltaMs = 0): void {
     this.judgements.push(judgement);
     if (judgement === 'miss') this.progress.misses += 1;
     // Jun close: the first few misses do not break the combo.
@@ -951,7 +964,7 @@ export class RhythmScene extends Phaser.Scene {
     // fixed lane-0 x, which read as "the game didn't see my tap" on lanes 1-3.
     const hitX = this.laneCenterX(lane);
     this.flashLane(lane, judgement);
-    this.showJudgementText(hitX, judgement, points);
+    this.showJudgementText(hitX, judgement, points, timingWord(judgement, deltaMs));
     if (judgement === 'perfect') {
       this.playHitSfx('perfect');
       this.vibrate(15);
@@ -996,8 +1009,8 @@ export class RhythmScene extends Phaser.Scene {
 
   /** Floating "Perfect! +100" at the hit line, rising and fading. Under reducedMotion it fades
    *  in place — the information still shows, only the travel is dropped. */
-  private showJudgementText(x: number, judgement: HitJudgement, points: number): void {
-    const label = judgement === 'miss' ? JUDGEMENT_LABEL.miss : `${JUDGEMENT_LABEL[judgement]} +${points}`;
+  private showJudgementText(x: number, judgement: HitJudgement, points: number, way = ''): void {
+    const label = judgement === 'miss' ? JUDGEMENT_LABEL.miss : `${way ? `${way[0].toUpperCase()}${way.slice(1)}` : JUDGEMENT_LABEL[judgement]} +${points}`;
     // HIT_LINE_Y - 90, was - 56 (publisher polish 2026-10-12): the text's lower edge sat inside the
     // band where the next note meets the line. Kept 40 px clear of it (e2e/stage-readability.spec.ts).
     const text = this.add.text(x, HIT_LINE_Y - 90, label, textStyle('button', {

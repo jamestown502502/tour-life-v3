@@ -97,6 +97,11 @@ async function boot(): Promise<void> {
     if (document.hidden) autoPause(game);   // back to a paused show or minigame, not a lost one (QA round 4 #3)
   });
   // Turned sideways: the rotate prompt covers the game (index.html), so a running show pauses too.
+  // Headphones out, or Bluetooth in or out, mid-show: the sound now leaves from somewhere else with a
+  // different delay. Pause rather than play on out loud and off the beat.
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+    if (autoPause(game)) showToast('Your audio output changed. Check Audio sync if notes feel off.');
+  });
   const sideways = window.matchMedia(ROTATE_QUERY);
   sideways.addEventListener?.('change', () => { if (sideways.matches) autoPause(game); });
   // QA round 4 #8: on Android, turning landscape -> portrait fires resize while the browser still
