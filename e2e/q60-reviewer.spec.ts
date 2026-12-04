@@ -51,10 +51,11 @@ for (const pct of [100, 50, 0]) {
     test.setTimeout(120000);
     await setup(page);
     await startShow(page, false);
-    const kept = await truncateChart(page, 8);
-    await page.evaluate((p) => {
+    await truncateChart(page, 8);
+    const kept = await page.evaluate((p) => {
       const r: any = (window as any).__game.scene.getScene('Rhythm');
-      const bot = { decided: new Set(), attempts: 0, landed: 0, skipped: 0, unreachable: 0, i: 0 };
+      const bot = { decided: new Set(), attempts: 0, landed: 0, skipped: 0, unreachable: 0, i: 0,
+        pre: r.judgements.length, preMiss: r.judgements.filter((j: string) => j === 'miss').length };
       (window as any).__bot = bot;
       r.events.on('postupdate', () => {
         if (!r.songStarted || r.finished || r.countInStartedAt) return;
@@ -72,13 +73,14 @@ for (const pct of [100, 50, 0]) {
           if (ns.judged || ns.holding) bot.landed++;
         }
       });
+      return r.notes.filter((n: any) => !n.judged && !n.holding).length;
     }, pct);
     expect(await waitForCondition(page, () => (window as any).__game.scene.getScene('Rhythm').finished === true, 60000)).toBe(true);
     const out = await page.evaluate(() => {
       const r: any = (window as any).__game.scene.getScene('Rhythm');
       const b = (window as any).__bot;
       return {
-        total: r.judgements.length, misses: r.judgements.filter((j: string) => j === 'miss').length,
+        total: r.judgements.length - b.pre, misses: r.judgements.filter((j: string) => j === 'miss').length - b.preMiss,
         attempts: b.attempts, landed: b.landed, skipped: b.skipped, unreachable: b.unreachable,
       };
     });
