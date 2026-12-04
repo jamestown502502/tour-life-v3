@@ -85,6 +85,18 @@ export function textStyle(
   return merged;
 }
 
+/** Shrinks a one-line text until it fits `maxW` game px, down to `minPx` (reviewer Q11, 2026-12-03):
+ *  a band name is the player's own text, up to 30 characters of any width, and in a 30 px header
+ *  "<name>'s Route" ran past both edges of the screen. Returns the same text object. */
+export function fitTextWidth(text: Phaser.GameObjects.Text, maxW: number, minPx = 16): Phaser.GameObjects.Text {
+  let px = parseFloat(String(text.style.fontSize)) || 30;
+  while (text.width > maxW && px > minPx) {
+    px -= 1;
+    text.setFontSize(px);
+  }
+  return text;
+}
+
 /** A translucent night-tinted backing for text placed directly over painted/photographic art —
  *  see docs/contrast-audit.md. Bare cream/gold/sky text over the game's warm painted backgrounds
  *  measures well under WCAG's contrast floor with only the frame's edge vignette behind it; 0.72

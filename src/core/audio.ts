@@ -4,6 +4,9 @@ export type SfxName =
   | 'tap' | 'perfect' | 'good' | 'ok' | 'miss'
   | 'choiceConfirm' | 'menuHover' | 'pickup' | 'metronome' | 'metronomeAccent' | 'typewriter';
 
+/** The output ceiling: -1 dBFS, 20:1, no knee, 1 ms attack (src/tests/audioSafety.test.ts). */
+export const LIMITER = { threshold: -1, knee: 0, ratio: 20, attack: 0.001, release: 0.1 } as const;
+
 class AudioSystem {
   private ctx: AudioContext | null = null;
   private masterGain!: GainNode;
@@ -51,7 +54,18 @@ class AudioSystem {
     compressor.attack.value = 0.005;
     compressor.release.value = 0.25;
 
-    lowShelf.connect(highShelf).connect(compressor).connect(this.ctx.destination);
+    // A brick-wall limiter last in the chain (reviewer Q9, 2026-12-03): the compressor above is a
+    // gentle 4:1 glue, not a ceiling, so Fix the Mix's faders at full (four stems at 1.5x) or a
+    // stacked mix could still push samples past full scale into the earbuds. Everything the game
+    // plays reaches the speakers only through masterGain -> this limiter, so the volume sliders
+    // and mute still govern all of it.
+    const limiter = this.ctx.createDynamicsCompressor();
+    limiter.threshold.value = LIMITER.threshold;
+    limiter.knee.value = LIMITER.knee;
+    limiter.ratio.value = LIMITER.ratio;
+    limiter.attack.value = LIMITER.attack;
+    limiter.release.value = LIMITER.release;
+    lowShelf.connect(highShelf).connect(compressor).connect(limiter).connect(this.ctx.destination);
 
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = this.volumes.master;
@@ -91,11 +105,27 @@ class AudioSystem {
     this.syncSuspend();
   }
 
+  /** The show's resume count-in (RhythmScene, reviewer Q3): the song stays held for "3 2 1" after
+   *  the pause menu closes, then picks up exactly where it stopped. Set by SettingsScene BEFORE it
+   *  releases its own hold, so the music never restarts for a moment in between. */
+  private countingIn = false;
+  setCountIn(on: boolean): void {
+    this.countingIn = on;
+    this.syncSuspend();
+  }
+
+  /** The song clock's view of the audio (src/game/songClock.ts). */
+  reading(): { ms: number; running: boolean; held: boolean } {
+    return { ms: (this.ctx?.currentTime ?? 0) * 1000, running: this.ctx?.state === 'running', held: this.held || this.countingIn };
+  }
+
   private backgrounded = false;
   private syncSuspend(): void {
     if (!this.ctx) return;
-    const wantSuspended = this.held || this.backgrounded;
-    if (wantSuspended && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+    const wantSuspended = this.held || this.backgrounded || this.countingIn;
+    // Not only from 'running': a resume() still in flight leaves the state 'suspended' for a moment,
+    // and a hold asked for in that moment must still win (suspend and resume apply in call order).
+    if (wantSuspended && (this.ctx.state as string) !== 'closed') this.ctx.suspend().catch(() => {});
     // Not just 'suspended': iOS Safari parks a context in 'interrupted' after an app switch or a
     // call, and only resuming 'suspended' left the game silent until a reload (the same bug QA
     // round 3 #7 found in Side Hustle City).
@@ -112,7 +142,7 @@ class AudioSystem {
     if (!this.ctx) return;
     const wasRunning = this.ctx.state === 'running';
     this.syncSuspend();
-    if (wasRunning || this.held || this.backgrounded) return;
+    if (wasRunning || this.held || this.backgrounded || this.countingIn) return;
     const src = this.ctx.createBufferSource();
     src.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
     src.connect(this.ctx.destination);

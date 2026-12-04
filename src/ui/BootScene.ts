@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { SONGS } from '../game/content';
 import { BOOT_PROCESS_GRACE_MS, BOOT_STALL_MS, BRAND_NUM, PALETTE, PALETTE_HEX, W } from '../const';
 import { LATER_MANIFEST_PATH, assetBaseUrl, fetchManifest, markPending, markRealAsset, markTitleThemeLoaded, settlePending } from '../core/assets';
 import { textStyle } from './textStyles';
@@ -100,18 +99,14 @@ export class BootScene extends Phaser.Scene {
     this.load.start();
   }
 
-  /** Queues the rhythm backing tracks AFTER the game is already playable. Nothing waits on these:
-   *  RhythmScene checks the cache and uses the procedural bed for anything not yet arrived, which
-   *  is the same fallback it uses when a track is missing entirely. The title theme goes first
-   *  (it no longer gates boot, see create()); TitleScene switches to it if it lands after the
-   *  procedural bed has already started. */
+  /** Queues the title theme AFTER the game is already playable (it no longer gates boot, see
+   *  create()); TitleScene switches to it if it lands after the procedural bed has already started.
+   *  The eight song tracks are no longer fetched here: each city requests tonight's song on arrival
+   *  and the show releases it (src/core/songTracks.ts, reviewer Q15). */
   private loadAudioInBackground(): void {
     const loader = new Phaser.Loader.LoaderPlugin(this);
     loader.audio('title_theme', `${assetBaseUrl()}audio/title_theme.mp3`);
     loader.on(Phaser.Loader.Events.FILE_COMPLETE, (key: string) => { if (key === 'title_theme') markTitleThemeLoaded(); });
-    for (const song of SONGS) {
-      if (song.audioFile) loader.audio(`song_${song.id}`, `${assetBaseUrl()}audio/${song.audioFile}`);
-    }
     loader.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
       console.warn(`[audio] backing track "${file.key}" failed — that song plays procedurally`);
     });

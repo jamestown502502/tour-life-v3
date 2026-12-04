@@ -34,6 +34,7 @@ import { SPOTLIGHT } from '../../content/spotlight';
 import { promiseMomentFor } from '../game/promise';
 import { describeDeltas } from '../game/wildcard';
 import { ensurePortrait } from '../art/sprites';
+import { requestSongTrack } from '../core/songTracks';
 
 // 'preshow-choices' (Addendum v2, Item 8a): the second minigame insertion point's resume/return
 // phase — the preshow dialogue has already played, only the choice buttons remain. Mirrors
@@ -139,6 +140,8 @@ export class CityScene extends Phaser.Scene {
     // setlist agree (a return leg hums its second song, not the first night's).
     const song = getSong(songForVisit(this.city, State.data.seed, visit));
     audio.playAmbience(parseChordProgression(song.chordProgression), song.bpm * 0.5, song.waveform);
+    // Tonight's backing track starts downloading now, minutes before the show (src/core/songTracks.ts).
+    requestSongTrack(this.game, song);
     const stop = currentStopFor(State.data.route, State.data.currentCityIndex, this.city.id);
     if (stop?.weather && /rain|drizzle/.test(stop.weather)) {
       this.rain = spawnRain(this, 0.3);

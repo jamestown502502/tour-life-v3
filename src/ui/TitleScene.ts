@@ -14,6 +14,7 @@ import { State } from '../core/state';
 import { loadRun, loadFromSlot, saveToSlot, loadProfile, SAVE_SLOTS, type SaveSlot } from '../core/save';
 import { mergeMeta } from '../game/meta';
 import { freshSeed } from '../game/freshness';
+import { SHARED_SEED_FLAG } from '../game/scenePool';
 import type { RunState } from '../core/state';
 import { hasSeenHowToPlay } from '../core/onboarding';
 import { createFloatingInput, type FloatingInput } from './htmlOverlay';
@@ -32,6 +33,9 @@ export class TitleScene extends Phaser.Scene {
    *  before requesting the confirm, since "New Run" and "Today's Tour" both fun through the
    *  same confirm dialog but start different seeds. */
   private pendingSeed = '';
+  /** Today's Tour or a typed seed: shared with other players, so it must play identically (Q12). */
+  private pendingShared = false;
+  private typedSeed = '';
 
   create(): void {
     this.hydrateProfile();
@@ -114,14 +118,14 @@ export class TitleScene extends Phaser.Scene {
     // random seed each visit, not a real daily hook players could compare notes on.
     const todaysSeed = dailySeed();
     createButton(this, W / 2 - 160, btnY, 320, BTN_ROW, `Today's Tour — ${todaysSeed}`, () => {
-      this.requestNewRun(todaysSeed);
+      this.requestNewRun(todaysSeed, true);
     }, { fillColor: PALETTE.gold, fontSize: '16px' });
     btnY += BTN_GAP;
 
     // New Run / reroll side by side — freed a full row for Today's Tour above without adding
     // one, same total column height as before this pass.
     createButton(this, W / 2 - 160, btnY, 200, BTN_ROW, 'New Run', () => {
-      this.requestNewRun(this.currentSeed);
+      this.requestNewRun(this.currentSeed, this.currentSeed === this.typedSeed);
     }, { fillColor: 0x3e7c7b });
     createButton(this, W / 2 + 50, btnY, 110, BTN_ROW, 'Reroll', () => {
       this.currentSeed = freshSeed(State.data.meta);
@@ -160,7 +164,7 @@ export class TitleScene extends Phaser.Scene {
           saved.meta = mergeMeta(saved.meta, State.data.meta);
           State.data = saved;
           audio.applyVolumes(saved.accessibility.volumes);
-          const { key, data } = resumeTarget(saved.progress);
+          const { key, data } = resumeTarget(saved.progress, saved.flags);
           goTo(this, key, data);
         }, { fillColor: 0xd9a441, fontSize: '17px' });
       } else {
@@ -231,17 +235,19 @@ export class TitleScene extends Phaser.Scene {
    *  this is the one entry point for "start a fresh run with this seed", threading the chosen
    *  seed through pendingSeed so the confirm dialog (or the direct start, if there's nothing to
    *  overwrite) starts the RIGHT seed rather than always the custom one. */
-  private requestNewRun(seed: string): void {
+  private requestNewRun(seed: string, shared = false): void {
     this.pendingSeed = seed;
+    this.pendingShared = shared;
     if (this.saveExists) {
       this.showOverwriteConfirm();
     } else {
-      this.startNewRun(seed);
+      this.startNewRun(seed, shared);
     }
   }
 
-  private startNewRun(seed: string): void {
+  private startNewRun(seed: string, shared: boolean): void {
     State.newRun(seed);
+    if (shared) State.addFlag(SHARED_SEED_FLAG);
     goTo(this, 'BandCreator');
   }
 
@@ -262,7 +268,7 @@ export class TitleScene extends Phaser.Scene {
     const cancelBtn = createButton(this, x + 40, y + h - 80, 220, 54, 'Cancel', close, { fillColor: 0x8fb7c9 });
     const confirmBtn = createButton(this, x + w - 260, y + h - 80, 220, 54, 'Start new tour', () => {
       close();
-      this.startNewRun(this.pendingSeed);
+      this.startNewRun(this.pendingSeed, this.pendingShared);
     }, { fillColor: 0xc4704f });
     container.add([cancelBtn, confirmBtn]);
   }
@@ -328,7 +334,7 @@ export class TitleScene extends Phaser.Scene {
         saved.meta = mergeMeta(saved.meta, State.data.meta);
         State.data = saved;
         audio.applyVolumes(saved.accessibility.volumes);
-        const { key, data } = resumeTarget(saved.progress);
+        const { key, data } = resumeTarget(saved.progress, saved.flags);
         panel.destroy();
         goTo(this, key, data);
       }, { fillColor: saved ? 0xd9a441 : 0x8a8a8a, fontSize: '15px' });
@@ -372,6 +378,7 @@ export class TitleScene extends Phaser.Scene {
       const val = this.seedInput?.el.value.trim();
       if (val) {
         this.currentSeed = val;
+        this.typedSeed = val;
         seedLabel.setText(`Custom seed: ${this.currentSeed}`);
       }
     }, { fillColor: 0x3e7c7b, fontSize: '18px' });

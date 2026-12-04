@@ -16,7 +16,7 @@ import { generateEnding } from '../game/endings';
 import { completeRun } from '../game/meta';
 import { CHAPTER_TITLES, pendingChapter, tourOneSnapshot } from '../../content/chapters';
 import type { StatKey } from '../../content/schema';
-import { addTextScrim, textStyle } from './textStyles';
+import { addTextScrim, fitTextWidth, textStyle } from './textStyles';
 import { DialogueBox } from './DialogueBox';
 import { addHelpButton } from './HelpButton';
 import { COMPLICATION_LABELS } from './RoutePlanScene';
@@ -90,7 +90,8 @@ export class HubScene extends Phaser.Scene {
       this.add.image(90, 170, ensureHubWindowPane(this, windowTint)).setOrigin(0, 0);
     }
 
-    this.add.text(W / 2, 60, State.data.band.name, textStyle('h1')).setOrigin(0.5);
+    // Between the menu button and the help button, however long the band's name is (Q11).
+    fitTextWidth(this.add.text(W / 2, 60, State.data.band.name, textStyle('h1')).setOrigin(0.5), W - 240);
     // QA round 2 #4: the Hub's supporting lines were 13-14px terracotta/gold straight on the
     // painted bus, unreadable on a phone. Each now sits on a scrim, at 16px, in cream.
     if (complicationNote) {

@@ -57,3 +57,14 @@ export type HapticName = keyof typeof HAPTIC;
 export function shouldEncore(tier: Tier, practice: boolean): boolean {
   return tier === 3 && !practice;
 }
+
+/** How long an explanation stays up before the minigame moves on (reviewer Q18, 2026-12-03). The
+ *  delays were fixed (1.3-3.2 s) whatever the text, so a wrong answer's longer coaching line left
+ *  the screen before a slow reader finished it. Now: a beat to notice it, plus about 230 ms a word
+ *  (a comfortable 260 words a minute), never shorter than the old delay, capped at 8 s. */
+export const READ_MS_PER_WORD = 230;
+export const READ_MS_MAX = 8000;
+export function readingMs(text: string, floorMs: number): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(floorMs, Math.min(READ_MS_MAX, 1200 + words * READ_MS_PER_WORD));
+}

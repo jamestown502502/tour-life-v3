@@ -18,6 +18,7 @@ import { songForVisit } from '../game/setlist';
 import { explainEnding, generateEnding } from '../game/endings';
 import { clearSave } from '../core/save';
 import { textStyle } from './textStyles';
+import { announce } from './a11yLive';
 import { addHelpButton } from './HelpButton';
 import { getEpilogue } from '../../content/epilogues';
 import { keptPromise, promiseCitation } from '../game/promise';
@@ -323,25 +324,51 @@ export class ScrapbookScene extends Phaser.Scene {
     const outH = Math.round((h / w) * outW);
     this.game.renderer.snapshotArea(x, y, w, h, (image) => {
       const src = (image as HTMLImageElement).src;
-      if (!src) return; // renderer/browser couldn't produce a snapshot — fail silently, not fatal
+      if (!src) { this.exportStatus('Could not capture the card. A screenshot works too.'); return; }
       const canvas = document.createElement('canvas');
       canvas.width = outW;
       canvas.height = outH;
       const ctx = canvas.getContext('2d');
       const el = new Image();
       el.onload = () => {
-        if (!ctx) return;
+        if (!ctx) { this.exportStatus('Could not capture the card. A screenshot works too.'); return; }
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(el, 0, 0, outW, outH);
-        const a = document.createElement('a');
-        a.href = canvas.toDataURL('image/png');
-        a.download = `tour-life-${this.endingId}-${State.data.seed}.png`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        const name = `tour-life-${this.endingId}-${State.data.seed}.png`;
+        const download = (): void => {
+          const a = document.createElement('a');
+          a.href = canvas.toDataURL('image/png');
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          this.exportStatus('Saved to your downloads.');
+        };
+        // Reviewer Q17 (2026-12-03): on phones a download link either does nothing visible (iOS
+        // opens the PNG in a tab the player has to long-press) or lands in a folder nobody checks.
+        // Where the browser can share files, hand the PNG to the system share sheet (Save Image,
+        // Photos, Messages); anywhere else, or if sharing is refused, the download stays. The card
+        // is same-origin pixels from our own renderer, so the canvas is never tainted.
+        canvas.toBlob((blob) => {
+          const file = blob ? new File([blob], name, { type: 'image/png' }) : null;
+          const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+          if (!file || !nav.share || !nav.canShare?.({ files: [file] })) { download(); return; }
+          nav.share({ files: [file], title: 'Tour Life' })
+            .then(() => this.exportStatus('Shared.'))
+            .catch((err: { name?: string }) => { if (err?.name === 'AbortError') return; download(); });
+        }, 'image/png');
       };
+      el.onerror = () => this.exportStatus('Could not capture the card. A screenshot works too.');
       el.src = src;
     });
+  }
+
+  /** A short line under the buttons saying what the export did; read out to screen readers too. */
+  private exportStatus(msg: string): void {
+    announce(msg);
+    if (!this.sys.isActive()) return;
+    const t = this.add.text(W / 2, 966, msg, textStyle('small', { fontSize: '16px', color: PALETTE_HEX.plum })).setOrigin(0.5).setDepth(900).setName('exportStatus');
+    this.tweens.add({ targets: t, alpha: 0, delay: 2400, duration: 400, onComplete: () => t.destroy() });
   }
 }

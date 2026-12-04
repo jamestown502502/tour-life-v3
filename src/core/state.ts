@@ -127,7 +127,7 @@ export interface AccessibilitySettings {
   autoAdvance: boolean;
   /** Dialogue lines appear instantly instead of typing out. */
   skipReadText: boolean;
-  /** ms, -150..150. Subtracted from a note's judged hit time — a positive value means audio
+  /** ms, -150..350. Subtracted from a note's judged hit time — a positive value means audio
    *  (and so the visible/felt beat) arrives late on this device, so notes are judged earlier. */
   audioOffsetMs: number;
   /** Tap/perfect/good/ok/miss SFX during rhythm play. Music/ambience unaffected either way. */

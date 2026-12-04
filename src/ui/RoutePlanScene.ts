@@ -9,9 +9,9 @@ import { State } from '../core/state';
 import { makeRng } from '../core/rng';
 import { CITIES, getCity } from '../game/content';
 import { generateRoute, MID_TOUR_COMPLICATIONS, routeArcRole, shortTour, SHORT_TOUR_STOPS } from '../game/route';
-import { drawScenePoolFlags } from '../game/scenePool';
+import { drawScenePoolFlags, poolHistory } from '../game/scenePool';
 import { saveRun } from '../core/save';
-import { addTextScrim, textStyle } from './textStyles';
+import { addTextScrim, fitTextWidth, textStyle } from './textStyles';
 import { TOUR_PROMISES } from '../../content/promises';
 import { DialogueBox } from './DialogueBox';
 import { addMenuButton } from './MenuButton';
@@ -62,7 +62,7 @@ export class RoutePlanScene extends Phaser.Scene {
     // covers this screen on a first run and returns early. The header block and the route list
     // are the two densest stacks, so each gets one scrim rather than a dozen.
     addTextScrim(this, W / 2, 120, W - 60, 120);
-    this.add.text(W / 2, 80, `${possessive} Route`, textStyle('h1')).setOrigin(0.5);
+    fitTextWidth(this.add.text(W / 2, 80, `${possessive} Route`, textStyle('h1')).setOrigin(0.5), W - 240);
     this.add.text(W / 2, 130, `Seed: ${State.data.seed}`, textStyle('small', { color: PALETTE_HEX.cream })).setOrigin(0.5);
     // Stuck-screen-hardening follow-up, Item D: the why-tour pick (BandCreatorScene.ts) was
     // decorative everywhere except one flag-gated Lisbon branch — this is its second grounding
@@ -169,7 +169,7 @@ export class RoutePlanScene extends Phaser.Scene {
         State.data.localLove[stop.cityId] = 0;
         const city = getCity(stop.cityId);
         for (const flag of drawScenePoolFlags(makeRng(`${State.data.seed}:${city.id}:pool`), city,
-          State.data.meta.seenSceneIds ?? [])) {
+          poolHistory(State.data.flags, State.data.meta.seenSceneIds))) {
           State.addFlag(flag);
         }
       }

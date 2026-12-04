@@ -3,6 +3,7 @@
 
 import { freshAccessibility, type AccessibilitySettings, type MetaProgress, type RunState } from './state';
 import { SAVE_KEY, SAVE_SCHEMA_VERSION } from '../const';
+import { cleanBandName } from '../game/bandName';
 
 const DB_NAME = 'tourlife';
 const STORE = 'saves';
@@ -45,6 +46,8 @@ export function migrate(raw: any): RunState | null {
   // Additive backfill, same shape as every other optional field: a save from before return legs
   // existed simply has no memories, and the return-leg feed treats that as "nothing to report".
   if (!Array.isArray(raw.cityMemories)) raw.cityMemories = [];
+  // A name longer than the field allows (an older build, an edited save) is held to it (Q11).
+  if (raw.band && typeof raw.band.name === 'string') raw.band.name = cleanBandName(raw.band.name);
   return raw as RunState;
 }
 

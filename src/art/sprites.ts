@@ -2,6 +2,7 @@
 import Phaser from 'phaser';
 import { hasRealAsset, isPending } from '../core/assets';
 import { vanBackdropOrder } from '../game/vanArt';
+import { NOTE_OUTLINE } from '../game/stage';
 import { H, PALETTE, UI_RADIUS, W } from '../const';
 import { CITY_TINTS, NIGHT_TINTS } from './palette';
 import type { BandmateId } from '../../content/schema';
@@ -480,8 +481,12 @@ export function ensureLaneTextures(scene: Phaser.Scene, laneW = 140): { lane: st
     g.fillRoundedRect(6, 9, noteW, 40, 12);
     g.fillStyle(0xffffff, 1);
     g.fillRoundedRect(0, 0, noteW, 40, 12);
+    // Reviewer Q6 (2026-12-03): a dark outer edge, so a note stays distinct from a bright stage
+    // (the gold combo glow, a tungsten rig, the outro wash) by brightness, not by colour alone.
     g.lineStyle(3, PALETTE.gold, 1);
-    g.strokeRoundedRect(0, 0, noteW, 40, 12);
+    g.strokeRoundedRect(3.5, 3.5, noteW - 7, 33, 9);
+    g.lineStyle(3, NOTE_OUTLINE, 1);
+    g.strokeRoundedRect(1.5, 1.5, noteW - 3, 37, 11);
   }, noteTap);
 
   const noteChoice = `note_choice_${noteW}`;
@@ -491,7 +496,9 @@ export function ensureLaneTextures(scene: Phaser.Scene, laneW = 140): { lane: st
     g.fillStyle(PALETTE.terracotta, 1);
     g.fillRoundedRect(0, 0, noteW, 60, 16);
     g.lineStyle(3, 0xffffff, 0.9);
-    g.strokeRoundedRect(0, 0, noteW, 60, 16);
+    g.strokeRoundedRect(3.5, 3.5, noteW - 7, 53, 13);
+    g.lineStyle(3, NOTE_OUTLINE, 1);
+    g.strokeRoundedRect(1.5, 1.5, noteW - 3, 57, 15);
   }, noteChoice);
 
   return { lane: laneKey, noteTap, noteChoice };
@@ -510,8 +517,11 @@ export function ensureHoldRail(scene: Phaser.Scene, heightPx: number, w = 70): s
       g.fillStyle(PALETTE.gold, 0.85 - t * 0.55);
       g.fillRect(0, h - (i + 1) * bandH, w, bandH + 1);
     }
+    // Dark sides (Q6): the rail's gold would otherwise melt into the gold combo glow it falls through.
+    g.lineStyle(3, NOTE_OUTLINE, 0.95);
+    g.strokeRect(1.5, 1.5, w - 3, h - 3);
     g.lineStyle(3, PALETTE.gold, 0.9);
-    g.strokeRoundedRect(0, h - 26, w, 26, 10); // head cap, solid
+    g.strokeRoundedRect(4.5, h - 24.5, w - 9, 21, 8); // head cap, solid
   }, key);
   return key;
 }

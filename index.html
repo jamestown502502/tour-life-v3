@@ -49,6 +49,11 @@
     src: url('/fonts/Nunito-Variable.woff2') format('woff2');
   }
   html, body { margin: 0; padding: 0; background: #13152F; overflow: hidden; height: 100%; width: 100%; }
+  /* Reviewer Q7 (2026-12-03): the canvas already refuses page gestures (touch-action: none), but a
+     drag that started in the letterbox around it (about 75 px above and below the game on a
+     390x844 phone) could still pull-to-refresh or rubber-band the page mid-fader. */
+  html, body { overscroll-behavior: none; }
+  #app { touch-action: none; }
   /* #app IS the safe area: pinned inside the notch and home-indicator insets, with no padding.
      Phaser's Scale.FIT measures its parent with getBoundingClientRect(), which includes padding,
      so the earlier padded 100vh box made Phaser size the canvas to the WHOLE screen and it spilled

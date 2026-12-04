@@ -11,7 +11,7 @@ import type { ScreenName } from '../core/state';
 const ALL_SCREENS: ScreenName[] = [
   'title', 'bandCreator', 'routePlan', 'hub', 'city', 'rhythm', 'results', 'scrapbook', 'settings',
 ];
-const REAL_SCENE_KEYS = new Set(['Title', 'BandCreator', 'RoutePlan', 'Hub', 'City', 'Rhythm', 'Results', 'Scrapbook', 'Settings']);
+const REAL_SCENE_KEYS = new Set(['Title', 'BandCreator', 'Opening', 'RoutePlan', 'Hub', 'City', 'Rhythm', 'Results', 'Scrapbook', 'Settings']);
 
 describe('resumeTarget (Workstream 2: every resume path lands playable)', () => {
   it('every ScreenName value resolves to a real, startable scene key', () => {

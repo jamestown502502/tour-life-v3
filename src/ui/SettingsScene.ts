@@ -7,7 +7,7 @@ import { saveRun } from '../core/save';
 import { goTo } from './transition';
 import { textStyle } from './textStyles';
 import { markSettingsOpened } from '../core/onboarding';
-import { computeCalibrationOffset, MIN_CALIBRATION_TAPS } from '../game/calibration';
+import { computeCalibrationOffset, MIN_CALIBRATION_TAPS, AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX } from '../game/calibration';
 
 type BoolKey =
   | 'visualAssist' | 'audioAssist' | 'wiggleRoom' | 'easyScoring' | 'autoplay' | 'reducedMotion'
@@ -127,7 +127,7 @@ export class SettingsScene extends Phaser.Scene {
     this.add.text(60, y, 'Audio sync', textStyle('body', { fontSize: '16px' }));
     const syncValue = this.add.text(180, y, `${State.data.accessibility.audioOffsetMs}ms`, textStyle('small', { fontSize: '15px' }));
     const setOffset = (ms: number) => {
-      State.data.accessibility.audioOffsetMs = Phaser.Math.Clamp(ms, -150, 150);
+      State.data.accessibility.audioOffsetMs = Phaser.Math.Clamp(ms, AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX);
       saveRun(State.data);
       syncValue.setText(`${State.data.accessibility.audioOffsetMs}ms`);
     };
@@ -176,6 +176,9 @@ export class SettingsScene extends Phaser.Scene {
 
   /** Resume (also what Android Back does here, src/ui/backButton.ts). */
   resumeGame(): void {
+    // A show counts back in before its music moves (RhythmScene.beginCountIn, reviewer Q3): take the
+    // count-in hold first, so releasing this screen's hold never lets the song run for a moment.
+    if (this.returnTo === 'Rhythm') audio.setCountIn(true);
     audio.holdAll(false);
     this.scene.stop();
     this.scene.resume(this.returnTo);
@@ -199,14 +202,18 @@ export class SettingsScene extends Phaser.Scene {
     audio.holdAll(false);
     const overlay = this.add.container(0, 0).setDepth(200);
     overlay.add(this.add.rectangle(0, 0, W, this.cameras.main.height, 0x1a2436, 0.94).setOrigin(0, 0).setInteractive());
-    const title = this.add.text(W / 2, 300, 'Tap along with the beat', textStyle('h2')).setOrigin(0.5);
+    const title = this.add.text(W / 2, 300, 'Tap along with the clicks you hear', textStyle('h2')).setOrigin(0.5);
     const dot = this.add.circle(W / 2, 420, 26, 0x8a6fa3, 1);
     overlay.add([title, dot]);
 
-    const bpm = 96;
+    // Reviewer Q1 (2026-12-03): this measures how late the SOUND reaches the player, so nothing on
+    // screen moves with the beat (the dot used to pulse, and players tapped to the pulse, which
+    // measured about 0 on any headphones). 80 bpm, 8 clicks: a tap is matched to a click up to
+    // 375 ms away, room for Bluetooth earbuds (120-250 ms, sometimes more).
+    const bpm = 80;
     const beatMs = 60000 / bpm;
     const leadMs = 1200;
-    const beatCount = 6;
+    const beatCount = 8;
     const beatTimes: number[] = [];
     const claimed: boolean[] = [];
     const deltas: number[] = [];
@@ -219,12 +226,11 @@ export class SettingsScene extends Phaser.Scene {
     beatTimes.forEach((t, b) => {
       this.time.delayedCall(Math.max(0, t - this.time.now), () => {
         audio.playSfx(b === 0 ? 'metronomeAccent' : 'metronome');
-        this.tweens.add({ targets: dot, scale: 1.4, duration: 90, yoyo: true, ease: 'Quad.easeOut' });
       });
     });
 
     const tapZone = this.add.zone(W / 2, 420, 400, 400).setOrigin(0.5).setInteractive();
-    const tapLabel = this.add.text(W / 2, 560, 'Tap anywhere in time with the beat', textStyle('small', { fontSize: '15px' })).setOrigin(0.5);
+    const tapLabel = this.add.text(W / 2, 560, 'Tap anywhere on each click. Eyes closed is fine.', textStyle('small', { fontSize: '15px' })).setOrigin(0.5);
     overlay.add([tapZone, tapLabel]);
     const onTap = () => {
       const now = this.time.now;

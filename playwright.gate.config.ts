@@ -35,6 +35,7 @@ export default defineConfig({
     'spotlight.spec.ts',
     'feedback-fixes.spec.ts',
     'stage.spec.ts',
+    'q60-reviewer.spec.ts',
   ],
   retries: 0,
   // Tests tagged @nightly run in the full suite only (they would push a device past the job's

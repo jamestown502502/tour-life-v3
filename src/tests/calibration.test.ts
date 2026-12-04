@@ -18,7 +18,7 @@ describe('audio-sync calibration math (Settings "Re-calibrate")', () => {
   });
 
   it('clamps to the accessibility field range', () => {
-    expect(computeCalibrationOffset([500, 500, 500])).toBe(150);
+    expect(computeCalibrationOffset([500, 500, 500])).toBe(350);
     expect(computeCalibrationOffset([-500, -500, -500])).toBe(-150);
   });
 

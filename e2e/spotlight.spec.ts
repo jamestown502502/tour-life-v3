@@ -29,7 +29,7 @@ async function seedBerlin(page: Page) {
 async function jumpTo(page: Page, chartSeconds: number) {
   await page.evaluate((sec) => {
     const r: any = (window as any).__game.scene.getScene('Rhythm');
-    const t = (r.time.now - r.startTime) / 1000;
+    const t = ((r.chartNow || r.time.now) - r.startTime) / 1000;
     r.startTime -= (sec - t) * 1000;
   }, chartSeconds);
 }

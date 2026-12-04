@@ -32,7 +32,7 @@ import { rapportFor, RAPPORT_LABEL, HOST_NAMES, quietLine, wrongToRemove, chordH
 import { getSong } from '../game/content';
 import { makeRng } from '../core/rng';
 import { stamp, countUp, cameo, verbSplash, beatPulse, encore, buzz } from '../art/juice';
-import { VERB, resultStamp, ledgerStamp, LEVEL_STAMP, cameoMood, beatMs, shouldEncore } from '../game/juiceRules';
+import { VERB, resultStamp, ledgerStamp, LEVEL_STAMP, cameoMood, beatMs, shouldEncore, readingMs } from '../game/juiceRules';
 import { drawHand, bestSet, segue, arc, scoreSet, setTier, CIRCLE_MAJORS, CIRCLE_MINORS, type SetCard, type SegueVerdict } from '../game/setbuilder';
 import { haulOffers, bestHaul, playDay, doorPay, breakEven, turnoutFor, haulTier, HAUL_DAYS, HAUL_FLOAT, MOTEL, TIRED_MAX, TIRED_TURNOUT, HAUL_LESSON, type Deal, type Bed } from '../game/longhaul';
 import { problemSequence, channelLevel, inPocket, masterLevel, mixOutcome, MIX_CHANNELS, POCKET, CLIP_AT, FADER_MAX, FIX_WINDOW, PROBLEM_GAP, DRIVE, PROBLEM_LINE, type MixProblem } from '../game/mixdesk';
@@ -367,7 +367,7 @@ export class MiniGameScene extends Phaser.Scene {
       verdictText.setText(verdict ? GAIN_FEEDBACK[verdict] : 'No level set. The engineer moves on.');
       if (verdict) this.contentLayer.add(stamp(this, W / 2, 712, LEVEL_STAMP[verdict], verdict === 'sweet' ? PALETTE.teal : PALETTE.terracotta, 28));
       this.timingRound++;
-      this.time.delayedCall(1300, () => this.runTimingRound());
+      this.time.delayedCall(readingMs(verdictText.text, 1300), () => this.runTimingRound());
     };
     // Safety timeout: a player who never taps still advances — no-fail is structural, not just a design intent.
     this.time.delayedCall(sweepMs * 3, () => resolve(null));
@@ -544,7 +544,7 @@ export class MiniGameScene extends Phaser.Scene {
         // a producer's sticky note slapped onto the card
         if (!State.data.accessibility.reducedMotion) { coachText.setScale(1.15).setAlpha(0); this.tweens.add({ targets: coachText, scale: 1, alpha: 1, duration: 180, ease: 'Back.easeOut' }); }
         buzz('tick');
-        this.time.delayedCall(2600, () => this.runChoiceQuestion());
+        this.time.delayedCall(readingMs(coachText.text, 2600), () => this.runChoiceQuestion());
       } else this.time.delayedCall(250, () => this.runChoiceQuestion());
     };
     const coachText = this.add.text(W / 2, 700, '', textStyle('small', { fontSize: '17px', color: PALETTE_HEX.plum, wordWrap: { width: W - 190 }, align: 'center', backgroundColor: '#F6E7A1', padding: { x: 14, y: 10 } })).setOrigin(0.5, 0).setVisible(false).setAngle(1.5);
@@ -1255,7 +1255,7 @@ export class MiniGameScene extends Phaser.Scene {
           ? `Yes - a ${answer.name.toLowerCase()}: ${answer.anchor}.`
           : `That was a ${answer.name.toLowerCase()} - ${answer.anchor}.`);
         this.theoryRound++;
-        this.time.delayedCall(2100, () => this.runIntervalRound());
+        this.time.delayedCall(readingMs(hint.text, 2100), () => this.runIntervalRound());
       }, { fillColor: PALETTE.teal, fontSize: '19px' });
       this.contentLayer.add(btn);
     });
@@ -1264,7 +1264,7 @@ export class MiniGameScene extends Phaser.Scene {
       answered = true;
       hint.setText(`Moving on - that was a ${answer.name.toLowerCase()}: ${answer.anchor}.`);
       this.theoryRound++;
-      this.time.delayedCall(2100, () => this.runIntervalRound());
+      this.time.delayedCall(readingMs(hint.text, 2100), () => this.runIntervalRound());
     });
   }
 
@@ -1332,7 +1332,7 @@ export class MiniGameScene extends Phaser.Scene {
           ? `Yes - the ${answer.name}: ${answer.note}.`
           : `That was the ${answer.name} - ${answer.note}.`);
         this.theoryRound++;
-        this.time.delayedCall(2400, () => this.runClaveRound());
+        this.time.delayedCall(readingMs(hint.text, 2400), () => this.runClaveRound());
       }, { fillColor: PALETTE.teal, fontSize: '16px' });
       this.contentLayer.add(btn);
     });
@@ -1341,7 +1341,7 @@ export class MiniGameScene extends Phaser.Scene {
       answered = true;
       hint.setText(`Moving on - that was the ${answer.name}: ${answer.note}.`);
       this.theoryRound++;
-      this.time.delayedCall(2400, () => this.runClaveRound());
+      this.time.delayedCall(readingMs(hint.text, 2400), () => this.runClaveRound());
     });
   }
 
@@ -1501,7 +1501,7 @@ export class MiniGameScene extends Phaser.Scene {
       const right = picked === calc.answer;
       if (right) { spawnPerfectSpark(this, W / 2, 560); hitstop(this, 40); } else if (picked !== null) shake(this, 3);
       live.setText(`${right ? 'Right.' : picked === null ? 'Here is the working.' : `Not ${picked}.`} ${work.line}.`);
-      this.time.delayedCall(3200, () => this.runExchangeChoice(rates));
+      this.time.delayedCall(readingMs(live.text, 3200), () => this.runExchangeChoice(rates));
     };
     this.theoryRng.shuffle(calc.options).forEach((v, i) => {
       this.contentLayer.add(createButton(this, W / 2 - 260, 664 + i * 86, 520, 70, `${v} local`, () => toChoice(v), { fillColor: i % 2 === 0 ? PALETTE.teal : PALETTE.plum, fontSize: '19px' }));
@@ -1578,7 +1578,7 @@ export class MiniGameScene extends Phaser.Scene {
         hint.setText(right ? `Yes - ${QUALITY_LABELS[answer].toLowerCase()}: ${QUALITY_HINTS[answer]}.` : `That was ${QUALITY_LABELS[answer].toLowerCase()} - ${QUALITY_HINTS[answer]}.`);
         this.playChordSymbol(symbol);
         this.theoryRound++;
-        this.time.delayedCall(2200, () => this.runChordQualityRound());
+        this.time.delayedCall(readingMs(hint.text, 2200), () => this.runChordQualityRound());
       }, { fillColor: PALETTE.teal, fontSize: '19px' }) });
     });
     for (const o of opts) this.contentLayer.add(o.btn);
@@ -1588,7 +1588,7 @@ export class MiniGameScene extends Phaser.Scene {
       answered = true;
       hint.setText(`Moving on - that was ${QUALITY_LABELS[answer].toLowerCase()}: ${QUALITY_HINTS[answer]}.`);
       this.theoryRound++;
-      this.time.delayedCall(2200, () => this.runChordQualityRound());
+      this.time.delayedCall(readingMs(hint.text, 2200), () => this.runChordQualityRound());
     });
   }
 
@@ -1621,7 +1621,7 @@ export class MiniGameScene extends Phaser.Scene {
         this.playChordSymbol(from);
         this.playChordSymbol(answer, 0.9);
         this.theoryRound++;
-        this.time.delayedCall(2600, () => this.runTransposeRound());
+        this.time.delayedCall(readingMs(hint.text, 2600), () => this.runTransposeRound());
       }, { fillColor: PALETTE.teal, fontSize: '22px' }) });
     });
     for (const o of opts) this.contentLayer.add(o.btn);
@@ -1633,7 +1633,7 @@ export class MiniGameScene extends Phaser.Scene {
       this.playChordSymbol(from);
       this.playChordSymbol(answer, 0.9);
       this.theoryRound++;
-      this.time.delayedCall(2600, () => this.runTransposeRound());
+      this.time.delayedCall(readingMs(hint.text, 2600), () => this.runTransposeRound());
     });
   }
 
@@ -1667,7 +1667,7 @@ export class MiniGameScene extends Phaser.Scene {
         if (right) { this.theoryHits++; spawnPerfectSpark(this, W / 2, 400); hitstop(this, 40); } else shake(this, 3);
         hint.setText(right ? `Yes - ${answer.name}: ${answer.note}.` : `That was ${answer.name} - ${answer.note}.`);
         this.theoryRound++;
-        this.time.delayedCall(2400, () => this.runMeterRound());
+        this.time.delayedCall(readingMs(hint.text, 2400), () => this.runMeterRound());
       }, { fillColor: PALETTE.teal, fontSize: '24px' }) });
     });
     for (const o of opts) this.contentLayer.add(o.btn);
@@ -1682,7 +1682,7 @@ export class MiniGameScene extends Phaser.Scene {
       answered = true;
       hint.setText(`Moving on - that was ${answer.name}: ${answer.note}.`);
       this.theoryRound++;
-      this.time.delayedCall(2400, () => this.runMeterRound());
+      this.time.delayedCall(readingMs(hint.text, 2400), () => this.runMeterRound());
     });
   }
 
@@ -1721,7 +1721,7 @@ export class MiniGameScene extends Phaser.Scene {
       readout.setText(`${bpm} BPM`);
       hint.setText(right ? `Yes - you tapped ${bpm}, the crowd is at ${target}. ${err <= 0.04 ? 'Dead on.' : 'Close enough to lock in.'}` : `You tapped ${bpm}; the crowd is at ${target}. ${bpm > target ? 'Rushing' : 'Dragging'} - relax the shoulders and listen for the heavy beat.`);
       this.theoryRound++;
-      this.time.delayedCall(2600, () => this.runTempoRound());
+      this.time.delayedCall(readingMs(hint.text, 2600), () => this.runTempoRound());
     };
     pad.on('pointerdown', () => {
       if (settled) return;

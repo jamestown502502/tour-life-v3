@@ -41,6 +41,8 @@ import { wildcardFor } from '../game/wildcard';
 import { routeArcRole } from '../game/route';
 import { stamp } from '../art/juice';
 import { spotlightPlan, spotlightAfterLine, BANDMATE_NAME } from '../game/spotlight';
+import { SongClock, countInLabel } from '../game/songClock';
+import { releaseSongTrack } from '../core/songTracks';
 
 const HIT_LINE_Y = RHYTHM_HIT_LINE_Y;
 const SPAWN_Y = RHYTHM_SPAWN_Y;
@@ -74,6 +76,8 @@ interface NoteState {
   holding?: boolean;
   holdStartDelta?: number;
   holdStartAt?: number;
+  /** Whatever is holding it down: a pointer id, a key, or autoplay. Only that one lets it go (Q2). */
+  holdOwner?: string;
 }
 interface CueState { cue: ChartCue; handled: boolean; banner?: Phaser.GameObjects.Container; }
 
@@ -118,7 +122,17 @@ export class RhythmScene extends Phaser.Scene {
   /** Lanes currently pressed (finger or key). QA #3: press-and-hold that started a little early
    *  used to do nothing at all — attemptHit only fires on the down edge, so a held finger never
    *  met the hold note. update() now arms the hold the moment the note enters the window. */
-  private laneDown = new Set<number>();
+  private laneDown = new Map<number, string>();
+  /** The show's clock, following the music (src/game/songClock.ts). null until the song starts. */
+  private clock: SongClock | null = null;
+  /** The chart's now (clock.now), read by everything that times or judges a note. */
+  private chartNow = 0;
+  /** Resume count-in (Q3): real-time start (performance.now) while "3 2 1" shows, else 0. */
+  private countInStartedAt = 0;
+  private countInText: Phaser.GameObjects.Text | null = null;
+  private bpm = 100;
+  /** Note textures, looked up once per show instead of once per note per frame (Q19). */
+  private laneTex: ReturnType<typeof ensureLaneTextures> | null = null;
   private tutorialActive = false;
   private forceRelaxedFirstSong = false;
   /** Practice-pass hand-off guard: see create()'s watchdog comment. 0 = no watchdog armed. */
@@ -178,7 +192,12 @@ export class RhythmScene extends Phaser.Scene {
     this.startTime = 0;
     this.songStarted = false;
     this.activeHolds = new Map();
-    this.laneDown = new Set();
+    this.laneDown = new Map();
+    this.clock = null;
+    this.chartNow = 0;
+    this.countInStartedAt = 0;
+    this.countInText = null;
+    this.laneTex = null;
     this.tutorialActive = false;
     this.forceRelaxedFirstSong = false;
     this.holdHintShown = false;
@@ -272,13 +291,8 @@ export class RhythmScene extends Phaser.Scene {
     // zone (below) only spans HIT_LINE_Y-160 to +140 (y:820-1120) — the top of the screen where
     // this sits is not part of any lane's interactive area, so this doesn't risk an accidental
     // pause mid-song the way a button placed nearer the hit line would.
-    // Known trade-off, not fixed here: Settings' "Back" resumes this scene's own paused clock
-    // exactly where it left off, but the song's Web Audio playback keeps running in real time
-    // while paused (no pause/resume exists for the procedural oscillator-based ambience) — so a
-    // pause-then-Back during a song leaves the chart briefly out of sync with the audio for the
-    // remainder of that song. No-fail scoring means this never blocks progress (the song still
-    // reaches Results), just feels off for that one play-through. "Quit to Title" doesn't have
-    // this problem — it stops the audio outright (see SettingsScene.ts's Quit to Title handler).
+    // Pausing mid-song: Settings holds the AudioContext, and the chart follows the audio clock
+    // (src/game/songClock.ts), so both stop together and resume together after a count-in.
     addMenuButton(this, 'Rhythm', 86);
 
     // Addendum v2, Item 7: the crowd moved from a small top-right meter to real bodies standing
@@ -334,28 +348,31 @@ export class RhythmScene extends Phaser.Scene {
       // lower half registers — not just a thin band at the line. Timing is judged by the clock,
       // never by where in the zone the finger landed.
       const zone = this.add.zone(LANE_X_START + l * LANE_W, HIT_LINE_Y - 160, LANE_W, 300).setOrigin(0, 0).setInteractive();
-      zone.on('pointerdown', () => { this.laneDown.add(l); this.attemptHit(l); });
+      // Every press has an owner (reviewer Q2, 2026-12-03): pointer N or key D/F/J/K. A hold belongs
+      // to whatever started it and only that owner's release ends it. Before, D's keyup released
+      // EVERY hold (a K hold died whenever D was tapped), and a lifted finger released nothing
+      // while another finger was down, so its hold ran on to full credit.
+      const pointerOwner = (p: Phaser.Input.Pointer) => `p${p.id}`;
+      zone.on('pointerdown', (p: Phaser.Input.Pointer) => { this.laneDown.set(l, pointerOwner(p)); this.attemptHit(l, pointerOwner(p)); });
       zone.on('pointerup', () => this.laneDown.delete(l));
       zone.on('pointerout', () => this.laneDown.delete(l));
       const keyMap = ['D', 'F', 'J', 'K'];
       if (keyMap[l]) {
-        this.input.keyboard?.on(`keydown-${keyMap[l]}`, () => { this.keyBadges?.setVisible(true); this.laneDown.add(l); this.attemptHit(l); });
-        this.input.keyboard?.on(`keyup-${keyMap[l]}`, () => { this.laneDown.delete(l); this.releaseAllHolds(); });
+        const keyOwner = `k${keyMap[l]}`;
+        this.input.keyboard?.on(`keydown-${keyMap[l]}`, (e: KeyboardEvent) => {
+          if (e.repeat) return;   // a held key auto-repeats; that is still the same press
+          this.keyBadges?.setVisible(true); this.laneDown.set(l, keyOwner); this.attemptHit(l, keyOwner);
+        });
+        this.input.keyboard?.on(`keyup-${keyMap[l]}`, () => { this.laneDown.delete(l); this.releaseHolds(keyOwner); });
       }
     }
-    // Scene-level pointerup so a hold releases even if the finger drifts off its lane zone.
-    // Guarded on there being no other finger still down: with multi-touch enabled, a bare
-    // releaseAllHolds() here would drop a hold the OTHER thumb is still pressing every time the
-    // tapping thumb lifted — turning the fix above into a new bug.
-    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      // Exclude the pointer that is BEING released. Checking `pointers.some(p => p.isDown)` without
-      // that exclusion can see the releasing pointer still flagged down, in which case the guard is
-      // true forever, releaseAllHolds() never runs, and a hold note is never finalised -- which
-      // stalled the practice pass outright (tutorialActive stuck true, no handoff to the real song).
-      // A guard added to protect the multi-touch fix had broken more than the fix repaired.
-      const otherFingerDown = this.input.manager.pointers.some((p) => p.id !== pointer.id && p.isDown);
-      if (!otherFingerDown) this.releaseAllHolds();
-    });
+    // Scene-level pointerup so a hold releases even if the finger drifts off its lane zone (a slide
+    // onto the next lane neither drops the hold nor taps that lane: zones only act on pointerdown).
+    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => this.releaseHolds(`p${pointer.id}`));
+    // Back from the pause menu (or a backgrounded tab): the chart stood still with the music, and
+    // a "3 2 1" count-in runs before either moves again (Q3). Settings already asked audio to hold.
+    this.events.on(Phaser.Scenes.Events.RESUME, () => this.beginCountIn());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.events.off(Phaser.Scenes.Events.RESUME); audio.setCountIn(false); });
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.metronomeEvent?.destroy());
 
@@ -466,8 +483,44 @@ export class RhythmScene extends Phaser.Scene {
     // they all entered rhythm seconds after boot. game.loop.time is the same clock the Clock is
     // about to be given, read correctly at create() time.
     this.startTime = this.game.loop.time + 1200;
+    // The chart clock is anchored to the audio clock read above, at the same moment (Q1).
+    this.clock = new SongClock(this.game.loop.time, audio.reading());
+    this.chartNow = this.clock.now;
+    this.bpm = song.bpm;
     this.finished = false;
     this.songStarted = true;
+  }
+
+  /** Resume count-in (Q3): the music stays held and the chart stays put for three beats of the
+   *  song's tempo, counted down on screen (and on the haptics), then both go on from the exact
+   *  point they stopped. One real-time clock drives both the numbers and the release, in update().
+   *  No audible ticks: the whole mix lives on the one held AudioContext. */
+  private beginCountIn(): void {
+    if (!this.songStarted || this.finished || !this.clock) { audio.setCountIn(false); return; }
+    this.clock.resume(this.game.loop.time);
+    audio.setCountIn(true);
+    this.countInStartedAt = performance.now();
+    this.countInText?.destroy();
+    this.countInText = this.add.text(W / 2, H / 2 - 160, '3', textStyle('title', { fontSize: '96px', color: PALETTE_HEX.gold }))
+      .setOrigin(0.5).setDepth(400).setName('countIn');
+    announce('Resuming in 3');
+    this.vibrate(20);
+  }
+
+  private tickCountIn(): void {
+    const label = countInLabel(this.bpm, performance.now() - this.countInStartedAt);
+    if (label === null) {
+      this.countInStartedAt = 0;
+      this.countInText?.destroy();
+      this.countInText = null;
+      this.clock?.resume(this.game.loop.time);
+      audio.setCountIn(false);
+      return;
+    }
+    if (this.countInText && this.countInText.text !== label) {
+      this.countInText.setText(label);
+      this.vibrate(20);
+    }
   }
 
   private laneCenterX(l: number): number {
@@ -578,10 +631,13 @@ export class RhythmScene extends Phaser.Scene {
     // the card, then faced frozen notes and a score stuck at 0. Nothing moves or is judged until
     // the song has started (2026-10-10).
     if (!this.songStarted) return;
-    const now = this.time.now;
+    if (this.countInStartedAt) this.tickCountIn();
+    const now = this.clock ? this.clock.tick(this.game.loop.time, audio.reading()) : this.time.now;
+    this.chartNow = now;
     const t = (now - this.startTime) / 1000;
     const windows = this.windows();
     this.settleMates(now);
+    const tex = this.laneTex ?? (this.laneTex = ensureLaneTextures(this, LANE_W));
 
     for (const ns of this.notes) {
       const hitMs = this.hitMsFor(ns.note.t);
@@ -593,27 +649,26 @@ export class RhythmScene extends Phaser.Scene {
       const y = Phaser.Math.Linear(SPAWN_Y, HIT_LINE_Y, Phaser.Math.Clamp(progress, 0, 1));
       const lane = this.laneCenterX(ns.note.l);
       if (ns.note.type === 'hold') {
-        const railHeight = (ns.note.dur ?? 0.2) * 1000 * this.pxPerMs;
-        const railKey = ensureHoldRail(this, railHeight, HOLD_RAIL_W);
         if (!ns.sprite) {
-          ns.sprite = this.add.image(lane, y, railKey).setOrigin(0.5, 1).setDepth(10);
+          const railHeight = (ns.note.dur ?? 0.2) * 1000 * this.pxPerMs;
+          ns.sprite = this.add.image(lane, y, ensureHoldRail(this, railHeight, HOLD_RAIL_W)).setOrigin(0.5, 1).setDepth(10);
           this.maybeShowHoldHint(lane);
         } else ns.sprite.setPosition(lane, y);
       } else {
-        const texKey = ensureLaneTextures(this, LANE_W)[ns.note.type === 'tap' ? 'noteTap' : 'noteChoice'];
         if (!ns.sprite) {
-          ns.sprite = this.add.image(lane, y, texKey).setDepth(10);
+          ns.sprite = this.add.image(lane, y, ns.note.type === 'tap' ? tex.noteTap : tex.noteChoice).setDepth(10);
           if (ns.note.type === 'tap') ns.sprite.setTint(noteTint(BANDMATE_BASE[laneMate(ns.note.l)]));
         }
         else ns.sprite.setPosition(lane, y);
       }
       // Armed hold: the lane is held down as the note arrives. Judged at the moment of arrival
       // inside the window, exactly as a perfectly timed press would be.
-      if (ns.note.type === 'hold' && !ns.judged && !ns.holding && this.laneDown.has(ns.note.l) && Math.abs(now - hitMs) <= windows.ok) {
-        this.beginHold(ns, now - hitMs, now);
+      const downBy = this.laneDown.get(ns.note.l);
+      if (ns.note.type === 'hold' && !ns.judged && !ns.holding && downBy && !this.countInStartedAt && Math.abs(now - hitMs) <= windows.ok) {
+        this.beginHold(ns, now - hitMs, now, downBy);
       }
       if (State.data.accessibility.autoplay && !ns.judged && !ns.holding && now >= hitMs) {
-        if (ns.note.type === 'hold') this.beginHold(ns, 0, now);
+        if (ns.note.type === 'hold') this.beginHold(ns, 0, now, 'auto');
         else this.judgeNote(ns, 0);
       }
     }
@@ -750,7 +805,7 @@ export class RhythmScene extends Phaser.Scene {
     if (!face) return;
     const mate = face.getData('mate') as ReturnType<typeof laneMate>;
     face.setTexture(ensurePortrait(this, mate, mateMoodFor(judgement)));
-    face.setData('until', this.time.now + 500);
+    face.setData('until', this.chartNow + 500);
     face.setData('reactions', ((face.getData('reactions') as number) ?? 0) + 1);
     if (!State.data.accessibility.reducedMotion && judgement !== 'miss') {
       this.tweens.killTweensOf(face);
@@ -778,9 +833,10 @@ export class RhythmScene extends Phaser.Scene {
     return max;
   }
 
-  private attemptHit(lane: number): void {
+  private attemptHit(lane: number, owner: string): void {
     if (!this.songStarted) return;   // the chart is ready under the Tonight card, but not playing yet
-    const now = this.time.now;
+    if (this.countInStartedAt) return;   // counting back in: the chart is standing still (Q3)
+    const now = this.chartNow;
     const windows = this.windows();
     let best: NoteState | null = null;
     let bestDelta = Infinity;
@@ -794,14 +850,15 @@ export class RhythmScene extends Phaser.Scene {
     const delta = now - this.hitMsFor(best.note.t);
     // Phillip close: this note only counts because his tempo widened the window. Say so, now and then.
     if ((this.perks?.windowScale ?? 1) > 1 && Math.abs(delta) > windows.ok / this.perks.windowScale) this.perkCallout('phillip', lane, 'Phillip keeps you on time');
-    if (best.note.type === 'hold') this.beginHold(best, delta, now);
+    if (best.note.type === 'hold') this.beginHold(best, delta, now, owner);
     else this.judgeNote(best, delta);
   }
 
-  private beginHold(ns: NoteState, startDelta: number, now: number): void {
+  private beginHold(ns: NoteState, startDelta: number, now: number, owner: string): void {
     ns.holding = true;
     ns.holdStartDelta = startDelta;
     ns.holdStartAt = now;
+    ns.holdOwner = owner;
     this.activeHolds.set(ns.note.l, ns);
     this.playHitSfx('tap');
   }
@@ -819,9 +876,19 @@ export class RhythmScene extends Phaser.Scene {
   }
 
   private releaseAllHolds(): void {
-    const now = this.time.now;
+    const now = this.chartNow;
     for (const ns of this.activeHolds.values()) this.finalizeHold(ns, now);
     this.activeHolds.clear();
+  }
+
+  /** One finger or key let go: only the holds it started end (Q2). */
+  private releaseHolds(owner: string): void {
+    const now = this.chartNow;
+    for (const [lane, ns] of this.activeHolds) {
+      if (ns.holdOwner !== owner) continue;
+      this.finalizeHold(ns, now);
+      this.activeHolds.delete(lane);
+    }
   }
 
   private finalizeHold(ns: NoteState, releaseAt: number): void {
@@ -1039,6 +1106,8 @@ export class RhythmScene extends Phaser.Scene {
     this.releaseAllHolds();
     this.metronomeEvent?.destroy();
     audio.stopMusic();
+    // A song plays once per tour (setlist.ts): let its decoded track go (Q15, src/core/songTracks.ts).
+    releaseSongTrack(this.game, this.ctx.songId);
     const result = buildPerformanceResult(this.judgements, this.expressionChoices, { ...this.ctx, audienceMood: this.crowd });
     for (const flag of result.unlockedFlags) State.addFlag(flag);
     // Tonight's goal: met or not, and what it was worth (showcraft.ts goalReward).
