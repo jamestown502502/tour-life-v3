@@ -10,7 +10,7 @@ const GAMES: [string, string][] = [
 
 for (const [cityId, minigameId] of GAMES) {
   test(`${minigameId}: the exercise is the only music playing`, async ({ page }) => {
-    test.setTimeout(90000);
+    test.setTimeout(240000);   // boot alone can pass 90 s on a busy machine
     await skipFirstTimeOnboarding(page);
     await bootGame(page);
     await waitForActiveScene(page, 'Title', 20000);

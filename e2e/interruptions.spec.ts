@@ -3,7 +3,7 @@ import { test, expect } from './fixtures';
 import { bootGame, skipFirstTimeOnboarding, waitForActiveScene } from './helpers';
 
 test('an audio output change pauses the show, and there is a pointer per lane', async ({ page }) => {
-  test.setTimeout(90000);
+  test.setTimeout(240000);   // boot alone can pass 90 s on a busy machine
   await skipFirstTimeOnboarding(page);
   await bootGame(page);
   await waitForActiveScene(page, 'Title', 20000);

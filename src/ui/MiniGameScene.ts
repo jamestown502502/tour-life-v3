@@ -1536,6 +1536,7 @@ export class MiniGameScene extends Phaser.Scene {
 
   private theoryFrame(question: string, rounds: number): Phaser.GameObjects.Text {
     this.clearContent();
+    audio.stopCues();   // nothing from the last question is still ringing
     this.contentLayer.add(addTextScrim(this, W / 2, 250, W - 60, 116));
     this.contentLayer.add(this.add.text(W / 2, 226, question, textStyle('h2', { color: PALETTE_HEX.cream })).setOrigin(0.5));
     const hint = this.add.text(W / 2, 268, `Question ${this.theoryRound + 1} of ${rounds} - listen, then choose`,
