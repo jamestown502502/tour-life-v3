@@ -47,22 +47,25 @@ function installProbe(): void {
 }
 
 /** Peak output level of the GAME's context (not Phaser's own loader context) over `ms`. */
-async function peak(page: Page, ms = 1000): Promise<{ state: string; peak: number; session?: string; music?: boolean }> {
-  return page.evaluate((ms) => new Promise<{ state: string; peak: number; session?: string; music?: boolean }>((resolve) => {
+async function peak(page: Page, ms = 1000, startRound = false): Promise<{ state: string; peak: number; session?: string; music?: boolean }> {
+  return page.evaluate(([ms, startRound]) => new Promise<{ state: string; peak: number; session?: string; music?: boolean }>((resolve) => {
     const rec = (window as any).__probe.ctxs.find((r: any) => r.ctx === (window as any).__audio.ctx);
     if (!rec) return resolve({ state: 'no context', peak: 0 });
     rec.silentSwitch.gain.value = (navigator as any).audioSession.type === 'playback' ? 1 : 0;
     const buf = new Float32Array(2048);
     let p = 0;
+    if (startRound) (window as any).__game.scene.getScene('MiniGame').beginGame();
     const t0 = performance.now();
+    // A round opens with a short sound of its own (over within 450 ms); the question comes after.
+    const skip = startRound ? 450 : 0;
     const tick = () => {
       rec.an.getFloatTimeDomainData(buf);
-      for (const v of buf) p = Math.max(p, Math.abs(v));
+      if (performance.now() - t0 >= skip) for (const v of buf) p = Math.max(p, Math.abs(v));
       if (performance.now() - t0 < ms) setTimeout(tick, 20);
       else resolve({ state: rec.ctx.state, peak: p, session: (navigator as any).audioSession.type, music: !!(window as any).__audio.musicNodes });
     };
     tick();
-  }), ms);
+  }), [ms, startRound] as const);
 }
 
 /** Waits for the game's own audio to be up (context running, a music bed started) instead of a
@@ -77,6 +80,9 @@ async function tap(page: Page, x: number, y: number): Promise<void> {
 }
 
 const AUDIBLE = 0.005;
+// Ear exercises (src/game/listening.ts) play over silence: the question, as the round starts, is
+// their only sound, so they are measured from that moment and must have no music under them.
+const EAR_GAMES = ['lis_tune_by_ear', 'mex_find_the_clave', 'ber_beatmatch'];
 
 test.beforeEach(async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'needs Web Audio (see header)');
@@ -115,6 +121,12 @@ test('a returning player hears every kind of screen: menus, city, minigames, the
     }, [key, data] as const);
     await waitForActiveScene(page, key, 15000);
     await page.waitForTimeout(settle);
+    if (EAR_GAMES.includes((data as { minigameId?: string }).minigameId ?? '')) {
+      const r = await peak(page, 3500, true);
+      expect(r.music, `${label}: music playing under an ear exercise`).toBe(false);
+      heard[label] = r;
+      return;
+    }
     if (key === 'MiniGame') {
       await page.evaluate(() => (window as any).__game.scene.getScene('MiniGame').beginGame());
       await page.waitForTimeout(1500);

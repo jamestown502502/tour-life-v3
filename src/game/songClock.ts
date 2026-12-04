@@ -83,3 +83,28 @@ export function countInLabel(bpm: number, elapsedMs: number): string | null {
 export function countInBeatMs(bpm: number): number {
   return Math.min(1000, Math.max(500, 60000 / Math.max(1, bpm)));
 }
+
+/** The longest gap between a frame and a tap that is credited to the tap. */
+export const INPUT_LAG_MAX_MS = 250;
+
+/** When a tap or release really happened on the chart. The chart only moves once a frame, so on a
+ *  stuttering phone a well-timed tap was judged against the previous frame and came out early. */
+export function inputTime(chartNow: number, sinceFrameMs: number): number {
+  return chartNow + Math.min(INPUT_LAG_MAX_MS, Math.max(0, sinceFrameMs));
+}
+
+/** Sound gone this long under a running show means a call or a lost output, not a blink. */
+export const SILENCE_PAUSE_MS = 700;
+
+/** True once when audio that had been playing stops without the game asking (an iPhone call leaves
+ *  the page visible), so the show can pause instead of sitting frozen. */
+export class SilenceWatch {
+  private since: number | null = null;
+  tick(nowMs: number, audioSeen: boolean, a: AudioReading): boolean {
+    if (!audioSeen || a.running || a.held) { this.since = null; return false; }
+    if (this.since === null) { this.since = nowMs; return false; }
+    if (nowMs - this.since < SILENCE_PAUSE_MS) return false;
+    this.since = Number.POSITIVE_INFINITY;
+    return true;
+  }
+}

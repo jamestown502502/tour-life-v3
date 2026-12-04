@@ -30,6 +30,12 @@ export function adjustedHitMs(baseHitMs: number, offsetMs: number): number {
   return baseHitMs - offsetMs;
 }
 
+/** Which way a less-than-perfect hit was off, so the player knows what to change. */
+export function timingWord(judgement: HitJudgement, deltaMs: number): '' | 'early' | 'late' {
+  if (judgement === 'perfect' || judgement === 'miss' || deltaMs === 0) return '';
+  return deltaMs < 0 ? 'early' : 'late';
+}
+
 export function judgeHit(deltaMs: number, windows: TimingWindows): HitJudgement {
   const abs = Math.abs(deltaMs);
   if (abs <= windows.perfect) return 'perfect';

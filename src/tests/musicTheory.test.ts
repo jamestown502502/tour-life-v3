@@ -9,7 +9,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-const SOURCE = readFileSync('src/ui/MiniGameScene.ts', 'utf8');
+// The interval ladder lives in game/listening.ts, the clave patterns in the scene.
+const SOURCE = ['src/ui/MiniGameScene.ts', 'src/game/listening.ts'].map((f) => readFileSync(f, 'utf8')).join(String.fromCharCode(10));
 
 /** Pulls the { semitones, name } pairs the interval game actually offers. */
 function intervalClaims(): { semitones: number; name: string }[] {
