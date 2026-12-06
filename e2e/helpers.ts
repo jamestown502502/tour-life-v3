@@ -274,7 +274,14 @@ export function collectConsoleErrors(page: Page): string[] {
  *  This asks the live scene where the button actually is. Layout can move freely; the test still
  *  presses the thing it means to press. */
 export async function clickButtonByLabel(page: Page, sceneKey: string, label: string): Promise<void> {
-  const center = await page.evaluate(([key, want]) => {
+  const center = await buttonCenter(page, sceneKey, label);
+  if (!center) throw new Error(`clickButtonByLabel: no button containing "${label}" in scene "${sceneKey}"`);
+  await canvasClick(page, center.x, center.y);
+}
+
+/** Where a button whose label contains `label` sits, in game coordinates (null if there is none). */
+export async function buttonCenter(page: Page, sceneKey: string, label: string): Promise<{ x: number; y: number } | null> {
+  return page.evaluate(([key, want]) => {
     const scene: any = (window as any).__game.scene.getScene(key as string);
     if (!scene) return null;
     const found: { x: number; y: number }[] = [];
@@ -293,8 +300,25 @@ export async function clickButtonByLabel(page: Page, sceneKey: string, label: st
     walk(scene.children.list);
     return found[0] ?? null;
   }, [sceneKey, label] as const);
-  if (!center) throw new Error(`clickButtonByLabel: no button containing "${label}" in scene "${sceneKey}"`);
-  await canvasClick(page, center.x, center.y);
+}
+
+/** Taps a minigame's Start button wherever the intro card put it. Never tap a fixed spot: the
+ *  button moves with the card's text (ear games add a "Sound needed" line, 2026-12-04, which
+ *  pushed Start off y=533 and failed the nightly suite on every device for two nights). */
+export async function clickStart(page: Page): Promise<void> {
+  const at = await waitForStart(page);
+  await canvasClick(page, at.x, at.y);
+}
+
+/** Waits for the minigame intro's Start button and returns its centre. */
+export async function waitForStart(page: Page, timeoutMs = 10000): Promise<{ x: number; y: number }> {
+  const t0 = Date.now();
+  for (;;) {
+    const at = await buttonCenter(page, 'MiniGame', 'Start');
+    if (at) return at;
+    if (Date.now() - t0 > timeoutMs) throw new Error('waitForStart: no Start button on the minigame intro');
+    await page.waitForTimeout(100);
+  }
 }
 
 /** Where the Nth pre-show choice currently sits, in game coordinates. Exposed separately from the

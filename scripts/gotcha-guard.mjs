@@ -133,9 +133,20 @@ for (const name of ['playwright.config.ts', 'playwright.gate.config.ts']) {
   eachLine(f, /retries\s*:\s*[^0\s]/, (i) => report(f, i, 'no-retries', 'retries must be 0; fix or test.fixme a flaky test'));
 }
 
+// 12. A fixed-spot tap on a minigame's Start: the button moves with the intro text, and the tap
+//     lands on nothing (nightly suite red on all four devices, 2026-12-05/06). Use clickStart().
+for (const p of walk(join(ROOT, 'e2e')).filter((x) => x.endsWith('.ts'))) {
+  const raw = readFileSync(p, 'utf8');
+  const f = { path: relative(ROOT, p).replace(/\\/g, '/'), lines: raw.split('\n'), src: code(raw) };
+  f.lines.forEach((l, i) => {
+    if (/canvasClick\(\s*page\s*,\s*[\d\s+*/-]+,\s*[\d\s+*/-]+\)/.test(l) && /\bStart\b/.test(l)) report(f, i, 'start-by-label',
+      'tap Start with clickStart(page) (e2e/helpers.ts): its position depends on the intro text');
+  });
+}
+
 if (problems.length) {
   console.error(`gotcha-guard: ${problems.length} known bug pattern(s) found\n\n${problems.join('\n')}\n`);
   console.error('Fix the pattern, or mark a deliberate exception on that line with:  // gotcha-ok: <why>');
   process.exit(1);
 }
-console.log(`gotcha-guard: ${files.length} files clean (11 rules)`);
+console.log(`gotcha-guard: ${files.length} files clean (12 rules)`);

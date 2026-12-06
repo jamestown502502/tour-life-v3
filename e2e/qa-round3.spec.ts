@@ -1,6 +1,6 @@
 // QA round 3 (2026-10-06): one regression check per tester row that changed behaviour or layout.
 import { test, expect, type Page } from './fixtures';
-import { bootGame, skipFirstTimeOnboarding, collectConsoleErrors, canvasClick, waitForActiveScene, waitForCondition, clickButtonByLabel, startScene } from './helpers';
+import { bootGame, skipFirstTimeOnboarding, collectConsoleErrors, canvasClick, waitForActiveScene, waitForCondition, clickButtonByLabel, startScene, waitForStart } from './helpers';
 
 async function newRun(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -103,10 +103,11 @@ test('#4 the help panel closes on a tap anywhere, without pressing what is under
   await newRun(page);
   await startPractice(page, 'tokyo', 'tok_mix_hold');
   await page.waitForTimeout(900);
+  const start = await waitForStart(page);
   await canvasClick(page, 720 - 53, 53); // "?"
   const open = () => (window as any).__game.scene.getScene('MiniGame').children.list.some((o: any) => o.type === 'Container' && o.depth === 150);
   expect(await waitForCondition(page, open, 4000)).toBe(true);
-  await canvasClick(page, 360, 553); // on top of the Start button
+  await canvasClick(page, start.x, start.y); // on top of the Start button
   expect(await waitForCondition(page, () => !(window as any).__game.scene.getScene('MiniGame').children.list.some((o: any) => o.type === 'Container' && o.depth === 150), 4000)).toBe(true);
   // the tap closed the panel only: still on the intro card
   expect(await page.evaluate(() => { const t: string[] = []; const m: any = (window as any).__game.scene.getScene('MiniGame'); const w = (l: any[]) => l.forEach((o: any) => { if (o.type === 'Text') t.push(o.text); if (o.list) w(o.list); }); w(m.contentLayer.list); return t.some((x) => x === 'Start'); })).toBe(true);
