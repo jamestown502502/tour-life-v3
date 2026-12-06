@@ -1,7 +1,7 @@
 // Bandmates change the game (rapport help) and money decisions echo later (2026-09-29), driven
 // through the real scenes.
 import { test, expect, type Page } from './fixtures';
-import { bootGame, skipFirstTimeOnboarding, waitForActiveScene, collectConsoleErrors, canvasClick, clickButtonByLabel } from './helpers';
+import { bootGame, skipFirstTimeOnboarding, waitForActiveScene, collectConsoleErrors, canvasClick, clickButtonByLabel, clickStart } from './helpers';
 
 async function seedRun(page: Page, rel: number, ledger: unknown[] = []) {
   await page.evaluate(({ rel, ledger }) => {
@@ -32,8 +32,7 @@ async function openTransposeGame(page: Page) {
   await page.evaluate(() => (window as any).__game.scene.stop('Title'));
   await page.evaluate(() => (window as any).__game.scene.start('MiniGame', { cityId: 'lisbon', minigameId: 'lis_step_down', returnPhase: 'arrival' }));
   await waitForActiveScene(page, 'MiniGame', 15000);
-  await page.waitForTimeout(500);
-  await canvasClick(page, 360, 533); // Start
+  await clickStart(page);
   await page.waitForTimeout(700);
 }
 

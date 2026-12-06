@@ -2,7 +2,16 @@ name: Nightly full suite
 
 # Everything the 15-minute gate leaves out: all 4 device profiles, the full real playthrough, every
 # minigame played to its result, the long rhythm and text sweeps. Runs nightly against master, one
-# job per device. A failure opens (or updates) a GitHub issue instead of blocking merges.
+# job per device.
+#
+# QUIET BY DESIGN (2026-12-06, owner's request: no daily emails about this game). A red nightly
+# used to send two emails a night (GitHub's failed-workflow mail, plus a comment on an issue that
+# stayed open from October to December). Now:
+#   - a failing test does not fail the run, so GitHub sends no failed-workflow email;
+#   - the result goes into the body of ONE pinned status issue, edited in place (GitHub does not
+#     notify on body edits), with the date, each device's result and a link to the run.
+# The PR gate (ci.yml) is unchanged and still blocks merges on any failure. Check the status issue
+# (title "Nightly full suite status") before starting work on this game.
 on:
   schedule:
     - cron: '0 7 * * *'   # 07:00 UTC, about 3 am US Eastern
@@ -16,7 +25,7 @@ jobs:
   e2e:
     name: nightly (${{ matrix.device }})
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -29,9 +38,41 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ startsWith(matrix.device, 'iPhone') && 'webkit' || 'chromium' }}
-      - run: npx playwright test --project="${{ matrix.device }}"
+      - id: tests
+        # The step's own limit sits under the job's, so a hang is recorded as a failed result
+        # instead of killing the job (which would email). Pixel 7 has taken up to 74 minutes.
+        timeout-minutes: 85
+        continue-on-error: true
+        run: |
+          s=0
+          npx playwright test --project="${{ matrix.device }}" --reporter=line,json > results.txt 2>&1 || s=$?
+          tail -60 results.txt
+          exit $s
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
+      - name: Summarize
+        if: always()
+        run: |
+          outcome="${{ steps.tests.outcome }}"
+          failed=$(node -e '
+            try {
+              const r = require("./results.json"); const out = [];
+              const walk = (s, path) => { for (const x of s.suites ?? []) walk(x, [...path, x.title]);
+                for (const sp of s.specs ?? []) if (!sp.ok) out.push([...path, sp.title].filter(Boolean).join(" > ")); };
+              walk(r, []); console.log(out.slice(0, 20).join("\n"));
+            } catch { console.log("(no results file: the run stopped early)"); }')
+          mkdir -p result
+          { echo "device=${{ matrix.device }}"; echo "outcome=$outcome"; echo "failed<<EOF"; echo "$failed"; echo "EOF"; } > "result/result.txt"
+          echo "### ${{ matrix.device }}: $outcome" >> "$GITHUB_STEP_SUMMARY"
+          [ -n "$failed" ] && printf '%s\n' "$failed" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
+        with:
+          name: result-${{ strategy.job-index }}
+          path: result/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: steps.tests.outcome == 'failure'
         with:
           name: nightly-report-${{ strategy.job-index }}
           path: |
@@ -39,17 +80,32 @@ jobs:
             test-results/
           retention-days: 7
 
-  report:
+  status:
     needs: e2e
-    if: failure()
+    # Only the real nightly (master) writes the status; a manual run on a branch just tests.
+    if: always() && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: results
       - env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="Nightly full suite failing"
+          title="Nightly full suite status"
+          rows=""; failures=""; red=0
+          for f in results/*/result.txt; do
+            device=$(sed -n 's/^device=//p' "$f"); outcome=$(sed -n 's/^outcome=//p' "$f")
+            list=$(sed -n '/^failed<<EOF$/,/^EOF$/p' "$f" | sed '1d;$d')
+            if [ "$outcome" = success ]; then rows="$rows| $device | passed |"$'\n'; else red=1; rows="$rows| $device | **FAILED** |"$'\n'; failures="$failures"$'\n'"**$device**"$'\n'"$(printf '%s\n' "$list" | sed '/^$/d;s/^/- /')"$'\n'; fi
+          done
+          if [ "$red" = 1 ]; then headline="**FAILING** as of $(date -u +%F)"; else headline="Passing as of $(date -u +%F)"; fi
+          body="$headline. [Run]($RUN_URL)"$'\n\n'"| Device | Result |"$'\n'"|---|---|"$'\n'"$rows"
+          [ -n "$failures" ] && body="$body"$'\n'"Failed tests:"$'\n'"$failures"
+          body="$body"$'\n'"_Updated in place every night by .github/workflows/nightly.yml. Editing this text sends no notifications; the workflow never comments here._"
           num=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
-          body="Nightly run failed on $(date -u +%F): $RUN_URL"
-          if [ -n "$num" ]; then gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body "$body";
+          if [ -n "$num" ]; then gh issue edit "$num" -R "$GITHUB_REPOSITORY" --body "$body";
           else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi
+          echo "$headline"

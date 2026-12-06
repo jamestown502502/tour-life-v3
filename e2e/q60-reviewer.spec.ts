@@ -6,7 +6,7 @@
 //  Q7      a touch drag at 390x844 moves the chip and never scrolls the page
 //  Q17     Save tour as image hands a 900 px PNG to the share sheet where there is one
 import { test, expect, type Page } from './fixtures';
-import { bootGame, skipFirstTimeOnboarding, waitForActiveScene, waitForCondition, pressPlay, clickButtonByLabel, canvasClick, LOGICAL_W, LOGICAL_H } from './helpers';
+import { bootGame, skipFirstTimeOnboarding, waitForActiveScene, waitForCondition, pressPlay, clickButtonByLabel, canvasClick, clickStart, LOGICAL_W, LOGICAL_H } from './helpers';
 
 async function setup(page: Page): Promise<void> {
   await skipFirstTimeOnboarding(page);
@@ -244,7 +244,7 @@ test('Q7 a touch drag at 390x844 places the chip and the page never scrolls @nig
     g.scene.start('MiniGame', { cityId: 'lisbon', minigameId: 'lis_load_in', returnPhase: 'locations' });
   });
   await waitForActiveScene(page, 'MiniGame', 10000);
-  await canvasClick(page, 360, 533);   // Start
+  await clickStart(page);
   await page.waitForTimeout(500);
   const layout = await page.evaluate(() => {
     const kids = (window as any).__game.scene.getScene('MiniGame').contentLayer.list;
