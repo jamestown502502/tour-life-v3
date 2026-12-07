@@ -5,9 +5,7 @@ import { defineConfig } from 'vite';
 const stripWebTags = {
   name: 'strip-web-tags',
   transformIndexHtml(html: string) {
-    return html.split('
-').filter((l) => !/rel="canonical"|property="og:|name="twitter:|rel="manifest"|apple-mobile-web-app/.test(l)).join('
-');
+    return html.split(/\r?\n/).filter((l) => !/rel="canonical"|property="og:|name="twitter:|rel="manifest"|apple-mobile-web-app/.test(l)).join('\n');
   },
 };
 
