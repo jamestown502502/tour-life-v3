@@ -12,7 +12,8 @@ const MOVE_KEYS: Record<string, [number, number]> = {
 // No KeyD here: D, F, J and K are the rhythm lanes (RhythmScene).
 // Enter only: Space already advances dialogue (DialogueBox), and one key must never do two things.
 const PRESS_KEYS = new Set(['Enter', 'NumpadEnter']);
-const BACK_KEYS = new Set(['Escape', 'Backspace']);
+// On CrazyGames (build:cg), Escape belongs to the site (it leaves their fullscreen): only Backspace is Back.
+const BACK_KEYS = new Set(import.meta.env.MODE === 'crazygames' ? ['Backspace'] : ['Escape', 'Backspace']);
 
 const STICK = 0.5;
 const REPEAT_FIRST = 0.35;

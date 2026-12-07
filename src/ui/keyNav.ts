@@ -160,7 +160,7 @@ export function startKeyNav(game: Phaser.Game): void {
 function showHint(): void {
   const el = document.createElement('div');
   el.setAttribute('role', 'status');
-  el.textContent = 'Keyboard: arrows move · Enter taps (hold Enter + arrows to drag) · Space advances dialogue · D F J K play the show · Esc goes back';
+  el.textContent = 'Keyboard: arrows move · Enter taps (hold Enter + arrows to drag) · Space advances dialogue · D F J K play the show · ' + (import.meta.env.MODE === 'crazygames' ? 'Backspace' : 'Esc') + ' goes back';
   Object.assign(el.style, { position: 'fixed', left: '50%', top: '12px', transform: 'translateX(-50%)', maxWidth: '92vw', textAlign: 'center',
     background: 'rgba(26,36,54,0.94)', color: '#F5EBDD', padding: '10px 16px', borderRadius: '14px', border: '1px solid #F9A421',
     font: '600 14px Nunito, system-ui, sans-serif', zIndex: '2000', pointerEvents: 'none', transition: 'opacity .6s' });

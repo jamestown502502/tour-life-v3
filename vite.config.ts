@@ -1,11 +1,21 @@
 import { defineConfig } from 'vite';
 
-export default defineConfig({
+// `npm run build:cg` (mode crazygames) is the CrazyGames upload: same game, written to dist-cg, without
+// the Vercel page's canonical, link-preview and install tags. `npm run build` (Vercel) is unchanged.
+const stripWebTags = {
+  name: 'strip-web-tags',
+  transformIndexHtml(html: string) {
+    return html.split(/\r?\n/).filter((l) => !/rel="canonical"|property="og:|name="twitter:|rel="manifest"|apple-mobile-web-app/.test(l)).join('\n');
+  },
+};
+
+export default defineConfig(({ mode }) => ({
+  plugins: mode === 'crazygames' ? [stripWebTags] : [],
   base: './',
   // fs.strict off: the dev server is launched via an 8.3 short path, which the allowlist rejects
   server: { port: 5183, strictPort: true, fs: { strict: false } },
   build: {
-    outDir: 'dist',
+    outDir: mode === 'crazygames' ? 'dist-cg' : 'dist',
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
       output: {
@@ -21,4 +31,4 @@ export default defineConfig({
   // picks up e2e/*.spec.ts (Playwright specs, added by the UX/QA fix pass), which use a
   // different `test`/`describe` and fail immediately under vitest's runner.
   test: { include: ['src/tests/**/*.test.ts'] },
-});
+}));

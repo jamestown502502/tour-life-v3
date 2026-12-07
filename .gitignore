@@ -8,3 +8,5 @@ blob-report/
 dist-e2e/
 e2e/**/*-win32.png
 e2e/**/*-darwin.png
+dist-cg/
+crazygames-upload/
