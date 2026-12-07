@@ -49,7 +49,8 @@ async function waitForFonts(): Promise<void> {
 // purely additive. Skipped in dev: Vite's own dev-server caching + a stale SW fighting HMR is a
 // worse experience than no SW at all while iterating.
 function registerServiceWorker(): void {
-  if (import.meta.env.DEV || import.meta.env.MODE === 'e2e' || !('serviceWorker' in navigator)) return;
+  // Not on CrazyGames either: the game is served from their host, and a worker there is not ours to keep.
+  if (import.meta.env.DEV || import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'crazygames' || !('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {
       // offline/PWA support degrades gracefully — the game still plays fully online.
