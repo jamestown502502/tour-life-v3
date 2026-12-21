@@ -47,6 +47,8 @@ import { wildcardFor } from '../game/wildcard';
 import { routeArcRole } from '../game/route';
 import { stamp } from '../art/juice';
 import { spotlightPlan, spotlightAfterLine, BANDMATE_NAME } from '../game/spotlight';
+import { trayEffects, trayFor, trayResultLine, pieceLine, type TrayEffects } from '../game/tonightTray';
+import type { BandmateId } from '../../content/schema';
 import { SongClock, countInLabel } from '../game/songClock';
 import { releaseSongTrack } from '../core/songTracks';
 
@@ -136,6 +138,11 @@ export class RhythmScene extends Phaser.Scene {
   private hitLine: Phaser.GameObjects.Image | null = null;
   private beatWash: Phaser.GameObjects.Rectangle | null = null;
   private signatureDone = false;
+  /** The Day Builds the Show (game/tonightTray.ts): what today added, who still has a miss to
+   *  cover, and whether the mid-song cheer has come. Set fresh in create(). */
+  private tray!: TrayEffects;
+  private coverQueue: BandmateId[] = [];
+  private trayMomentDone = true;
   /** Lanes currently pressed (finger or key). QA #3: press-and-hold that started a little early
    *  used to do nothing at all — attemptHit only fires on the down edge, so a held finger never
    *  met the hold note. update() now arms the hold the moment the note enters the window. */
@@ -287,7 +294,12 @@ export class RhythmScene extends Phaser.Scene {
     const stopIndex = Math.max(0, State.data.currentCityIndex);
     this.night = wildcardNight(wildcardFor(State.data.seed).id, routeArcRole(stopIndex, State.data.route.length));
     this.shieldLeft = this.perks.comboShield;
-    this.crowd = Phaser.Math.Clamp(this.crowd + this.perks.crowdStart + this.night.crowdStart, 0, 100);
+    // An encore replays a song, not a day: no tray.
+    this.tray = trayEffects(this.encore ? undefined : State.data.tonight, city.id);
+    this.coverQueue = [...this.tray.covers];
+    this.shieldLeft += this.coverQueue.length;
+    this.trayMomentDone = this.tray.moments.length === 0;
+    this.crowd = Phaser.Math.Clamp(this.crowd + this.perks.crowdStart + this.night.crowdStart + this.tray.crowdStart, 0, 100);
     const stageBgKey = ensureRhythmStageBackdrop(this, city.id, visit);
     addCoverBackground(this, stageBgKey);
     if (hasRealAsset(stageBgKey)) this.veilStageBackdrop();
@@ -736,6 +748,7 @@ export class RhythmScene extends Phaser.Scene {
     this.updateSection(t);
     this.pulseStage(t);
     this.maybeSignature(t);
+    this.maybeTrayMoment(t);
     // A device that cannot keep up loses the moving lights, never the notes or the band.
     if (!this.stageIsLite && stageLite(this.game.loop.actualFps, t)) {
       this.stageIsLite = true;
@@ -985,7 +998,12 @@ export class RhythmScene extends Phaser.Scene {
     if (judgement === 'miss') this.progress.misses += 1;
     // Jun close: the first few misses do not break the combo.
     const shielded = judgement === 'miss' && this.combo > 0 && this.shieldLeft > 0;
-    if (shielded) { this.shieldLeft -= 1; this.showShieldText(lane); }
+    if (shielded) {
+      this.shieldLeft -= 1;
+      // Today's bandmates cover first, each by name; Jun's own shield after.
+      const mate = this.coverQueue.shift();
+      this.showShieldText(lane, mate ? `${BANDMATE_NAME[mate]} covers it` : 'Jun covers it');
+    }
     this.combo = judgement === 'miss' ? (shielded ? this.combo : 0) : this.combo + 1;
     this.progress.bestStreak = Math.max(this.progress.bestStreak, this.combo);
     if (this.combo === 0) this.comboMilestonesShown.clear();
@@ -1188,6 +1206,9 @@ export class RhythmScene extends Phaser.Scene {
     // Remember the night. The route can book this city again on the return leg, and when it does
     // the town's reaction to THIS show is what the social feed is built from.
     recordShow(this.cityId, showBandFor(result.grade), State.data.localLove[this.cityId] ?? 0);
+    // The day's tray has played: said back on Results, then emptied for the next city.
+    const todayLine = trayResultLine(trayFor(State.data.tonight, this.cityId));
+    State.data.tonight = undefined;
     // The show is recorded: if the app closes on the results screen, Continue resumes after the
     // show, never replays it (2026-10-07).
     State.setProgress({ screen: 'city', cityId: this.cityId, nodeId: 'afterShow' });
@@ -1197,7 +1218,7 @@ export class RhythmScene extends Phaser.Scene {
     goTo(this, 'Results', { cityId: this.cityId, result, visit: this.visit,
       timingHintMs: timingHint(this.hitDeltas),
       tonight: { goal: this.goal.text, met, perks: this.perks.lines, night: this.night.line, scouted: this.night.scouted, scoutImpressed, letter,
-        spotlight: spotlightAfterLine(State.data, this.cityId, this.visit) } },
+        spotlight: spotlightAfterLine(State.data, this.cityId, this.visit), today: todayLine } },
       { theme: 'vinyl', label: 'That was the show' });
   }
 
@@ -1249,7 +1270,10 @@ export class RhythmScene extends Phaser.Scene {
   private showTonightCard(city: CityDef, start: () => void): void {
     const rows = bandmateHelpRows(State.data.relationships);
     const c = this.add.container(0, 0).setDepth(300);
-    const top = 150, h = 820;
+    // What the day added (game/tonightTray.ts) gets its own block; the card grows to hold it.
+    const pieces = trayFor(State.data.tonight, city.id);
+    const extra = pieces.length ? 52 + pieces.length * 30 : 0;
+    const top = 150 - Math.floor(extra / 2), h = 820 + extra;
     c.add(this.add.rectangle(0, 0, W, H, 0x101826, 0.72).setOrigin(0, 0).setInteractive());
     c.add(this.add.rectangle(40, top, W - 80, h, 0x1a2436, 0.97).setOrigin(0, 0).setStrokeStyle(3, PALETTE.gold));
     c.add(this.add.text(W / 2, top + 44, `TONIGHT IN ${city.name.toUpperCase()}`, textStyle('h1', { fontSize: '30px', color: PALETTE_HEX.gold })).setOrigin(0.5));
@@ -1259,6 +1283,15 @@ export class RhythmScene extends Phaser.Scene {
     if (this.night.line) {
       const t = this.add.text(W / 2, y, this.night.line, textStyle('small', { fontSize: '17px', color: PALETTE_HEX.gold, align: 'center', wordWrap: { width: W - 140 } })).setOrigin(0.5, 0);
       c.add(t); y += t.height + 22;
+    }
+    if (pieces.length) {
+      c.add(this.add.text(W / 2, y, 'FROM YOUR DAY', textStyle('small', { fontSize: '16px', fontStyle: '700', color: PALETTE_HEX.gold })).setOrigin(0.5, 0));
+      y += 34;
+      for (const p of pieces) {
+        c.add(this.add.text(W / 2, y, `+ ${pieceLine(p)}`, textStyle('small', { fontSize: '17px', color: PALETTE_HEX.cream, align: 'center' })).setOrigin(0.5, 0).setName('trayLine'));
+        y += 30;
+      }
+      y += 18;
     }
     c.add(this.add.text(W / 2, y, 'ON STAGE WITH YOU', textStyle('small', { fontSize: '16px', fontStyle: '700', color: PALETTE_HEX.gold })).setOrigin(0.5, 0));
     y += 40;
@@ -1285,7 +1318,7 @@ export class RhythmScene extends Phaser.Scene {
     let done = false;
     const go = () => { if (done) return; done = true; timer.remove(); c.destroy(); start(); };
     c.add(createButton(this, W / 2 - 150, top + h - 130, 300, 76, 'Play', go, { fillColor: 0x3e7c7b, fontSize: '24px' }));
-    announce(`Tonight's goal: ${this.goal.text}. ${rows.filter((r) => r.active).map((r) => r.line).join('. ')}`);
+    announce(`Tonight's goal: ${this.goal.text}. ${[...pieces.map(pieceLine), ...rows.filter((r) => r.active).map((r) => r.line)].join('. ')}`);
     const total = TONIGHT_CARD_MS;
     let waited = 0;
     let last = this.time.now;
@@ -1365,6 +1398,26 @@ export class RhythmScene extends Phaser.Scene {
     }
   }
 
+  /** Today's minigames pay off 40% of the way through the song: the crowd cheers, by name. */
+  private maybeTrayMoment(t: number): void {
+    if (this.trayMomentDone || !this.ctx) return;
+    const span = this.noteSpan.last - this.noteSpan.first;
+    if (span <= 0 || t < this.noteSpan.first + span * 0.4) return;
+    this.trayMomentDone = true;
+    this.crowd = Phaser.Math.Clamp(this.crowd + this.tray.momentCrowd * this.tray.moments.length, 0, 100);
+    this.progress.crowdPeak = Math.max(this.progress.crowdPeak, this.crowd);
+    this.updateCrowdFigures();
+    const text = `${this.tray.moments.join('\n')}\nThe crowd cheers!`;
+    announce(text.replace(/\n/g, '. '));
+    const msg = this.add.text(W / 2, HIT_LINE_Y - 260, text, textStyle('h2', {
+      fontSize: '22px', color: PALETTE_HEX.gold, align: 'center', stroke: '#13152f', strokeThickness: 5, wordWrap: { width: W - 160 },
+    })).setOrigin(0.5).setDepth(95).setName('trayMoment');
+    if (State.data.accessibility.reducedMotion) { this.time.delayedCall(2200, () => msg.destroy()); return; }
+    msg.setScale(0.7).setAlpha(0);
+    this.tweens.add({ targets: msg, scale: 1, alpha: 1, duration: 240, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: msg, alpha: 0, y: msg.y - 30, delay: 1900, duration: 500, onComplete: () => msg.destroy() });
+  }
+
   /** The song's one signature moment (game/stage.ts SIGNATURE_MOMENTS), once, behind the notes. */
   private maybeSignature(t: number): void {
     if (this.signatureDone || this.stageIsLite || !this.ctx) return;
@@ -1406,8 +1459,8 @@ export class RhythmScene extends Phaser.Scene {
     this.tweens.add({ targets: t, alpha: 0, y: t.y - 30, duration: 900, onComplete: () => t.destroy() });
   }
 
-  private showShieldText(lane: number): void {
-    const t = this.add.text(this.laneCenterX(lane), HIT_LINE_Y - 140, 'Jun covers it', textStyle('small', { fontSize: '15px', color: PALETTE_HEX.gold })).setOrigin(0.5).setDepth(90);
+  private showShieldText(lane: number, line: string): void {
+    const t = this.add.text(this.laneCenterX(lane), HIT_LINE_Y - 140, line, textStyle('small', { fontSize: '15px', color: PALETTE_HEX.gold })).setOrigin(0.5).setDepth(90);
     this.tweens.add({ targets: t, alpha: 0, y: t.y - 30, duration: 700, onComplete: () => t.destroy() });
   }
 }

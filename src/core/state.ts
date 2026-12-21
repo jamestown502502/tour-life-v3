@@ -1,6 +1,7 @@
 import type { BandmateId, StatDeltas, StatKey } from '../../content/schema';
 import { SAVE_SCHEMA_VERSION } from '../const';
 import type { EncoreRecord } from '../game/encore';
+import type { TonightTray } from '../game/tonightTray';
 
 export interface Item {
   id: string;
@@ -185,6 +186,9 @@ export interface RunState {
   /** Spotlight Bridge offers this run (src/game/spotlight.ts), oldest first. Optional and additive:
    *  a save from before 2026-10-12 simply has none, which is exactly a run with no offers yet. */
   spotlights?: SpotlightRecord[];
+  /** Tonight's tray (src/game/tonightTray.ts, 2026-12-20): what this city's day added to its show.
+   *  Emptied when the show is played. Optional and additive, like every field above. */
+  tonight?: TonightTray;
   /** Promise moments answered this run (content/promiseMoments.ts), oldest first. Additive. */
   promiseMoments?: PromiseMomentRecord[];
   log: string[];

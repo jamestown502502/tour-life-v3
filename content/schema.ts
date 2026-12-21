@@ -43,6 +43,8 @@ export type SceneGraph = Record<string, DialogueNode>;
 export interface LocationDef {
   id: string;
   name: string;
+  /** Who from this place comes to tonight's show, a few words (src/game/tonightTray.ts). */
+  crowd: string;
   sound: string;
   sceneId: string; // entry node id in the city's scene graph for this location
 }
@@ -383,6 +385,7 @@ export function validateCity(data: unknown): ValidationResult {
       if (!isString(loc.id) || !isString(loc.name) || !isString(loc.sceneId)) {
         fail(errors, `${path}: each location needs id/name/sceneId`);
       }
+      if (!isString(loc.crowd) || loc.crowd.length > 30) fail(errors, `${path}: location ${loc.id} needs a crowd of 30 characters or fewer`);
     }
   }
   if (!isArray(c.relationshipScenePool) || c.relationshipScenePool.length < 2) {

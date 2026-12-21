@@ -11,37 +11,37 @@
   "locations": [
     {
       "id": "neon_arcade",
-      "name": "A cramped neon arcade",
+      "name": "A cramped neon arcade", "crowd": "The arcade regulars",
       "sound": "chiptune_blips",
       "sceneId": "tok_loc_arcade"
     },
     {
       "id": "late_night_ramen",
-      "name": "A steam-fogged ramen counter",
+      "name": "A steam-fogged ramen counter", "crowd": "The ramen counter regulars",
       "sound": "broth_simmer",
       "sceneId": "tok_loc_ramen"
     },
     {
       "id": "shrine_garden",
-      "name": "A shrine garden off the main street",
+      "name": "A shrine garden off the main street", "crowd": "Folks from the shrine garden",
       "sound": "bell_and_gravel",
       "sceneId": "tok_loc_shrine"
     },
     {
       "id": "karaoke_box",
-      "name": "A tiny karaoke box",
+      "name": "A tiny karaoke box", "crowd": "The karaoke box crowd",
       "sound": "muffled_bass",
       "sceneId": "tok_loc_karaoke"
     },
     {
       "id": "taiko_arcade",
-      "name": "A rain-slicked taiko drum arcade",
+      "name": "A rain-slicked taiko drum arcade", "crowd": "The taiko players",
       "sound": "drum_cascade",
       "sceneId": "tok_loc_taiko"
     },
     {
       "id": "vending_alley",
-      "name": "An alley lined with vending machines",
+      "name": "An alley lined with vending machines", "crowd": "The vending-alley night shift",
       "sound": "hum_and_clink",
       "sceneId": "tok_loc_vending"
     }
