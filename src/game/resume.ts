@@ -12,6 +12,14 @@ export function isResumable(saved: RunState): boolean {
   return saved.progress.screen !== 'title' && (saved.progress.screen !== 'bandCreator' || !!saved.band.name);
 }
 
+/** Where a settings change is saved (2026-12-20). The title screen holds a blank state on a fresh
+ *  page load, not the saved tour (Continue loads that only when tapped), so saving the run there
+ *  wrote the blank state over the tour and Continue was gone. Settings live in the profile too
+ *  (core/save.ts saveProfile), so outside a started tour only the profile is written. */
+export function settingsSaveTarget(state: RunState): 'run' | 'profile' {
+  return isResumable(state) ? 'run' : 'profile';
+}
+
 /** Where Continue will take you, short enough for the button. */
 export function continueLabel(saved: RunState): string {
   const p = saved.progress;

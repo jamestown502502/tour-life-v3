@@ -19,10 +19,11 @@ import { getCity, getSong } from '../game/content';
 import { songForVisit, visitIndexFor } from '../game/setlist';
 import {
   adjustedHitMs, buildPerformanceResult, letterGrade, combineHoldJudgement, effectiveWindows, judgeHit,
-  pickArrangement, scoreForHit, type HitJudgement, type PerformanceContext,
+  pickArrangement, scoreForHit, type HitJudgement, type LetterGrade, type PerformanceContext,
 } from '../game/rhythm';
 import type { ChartCue, ChartNote, ChoiceCueType } from '../../content/schema';
-import { saveRun } from '../core/save';
+import { saveProfile, saveRun } from '../core/save';
+import { hardChart, hardUnlocked, noteSongPlayed, practiceSlice, recordEncore, type EncoreRun } from '../game/encore';
 import { recordShow } from '../game/memory';
 import { showBandFor } from '../game/social';
 import { textStyle } from './textStyles';
@@ -125,6 +126,9 @@ export class RhythmScene extends Phaser.Scene {
   private activeHolds = new Map<number, NoteState>();
   /** Which visit to this city tonight is (0 first, 1 return), fixed at create(). */
   private visit = 0;
+  /** Set when the Setlist started this song (game/encore.ts): replayed outside the tour, so it
+   *  touches no stats, flags or city memory, only the profile's Setlist records. */
+  private encore: EncoreRun | null = null;
   /** Lanes currently pressed (finger or key). QA #3: press-and-hold that started a little early
    *  used to do nothing at all — attemptHit only fires on the down edge, so a held finger never
    *  met the hold note. update() now arms the hold the moment the note enters the window. */
@@ -178,8 +182,9 @@ export class RhythmScene extends Phaser.Scene {
   private chartPrepared = false;
   private progress: GoalProgress = { bestStreak: 0, holdsDropped: 0, cuesTaken: 0, cuesTotal: 0, misses: 0, crowdPeak: 0, holdsTotal: 0 };
 
-  init(data: { cityId: string }): void {
+  init(data: { cityId: string; encore?: EncoreRun }): void {
     this.cityId = data.cityId;
+    this.encore = data.encore ?? null;
     this.notes = [];
     this.cues = [];
     this.judgements = [];
@@ -249,11 +254,11 @@ export class RhythmScene extends Phaser.Scene {
     const city = getCity(this.cityId);
     // Which of the city's two songs tonight is: the seed picks the opener, and the return leg
     // always plays the other one, so a city never repeats a song (src/game/setlist.ts).
-    const visit = visitIndexFor(city.id, (State.data.cityMemories ?? []).filter((m) => m.firstShowRecorded).map((m) => m.cityId));
-    const song = getSong(songForVisit(city, State.data.seed, visit));
+    const visit = this.encore ? 0 : visitIndexFor(city.id, (State.data.cityMemories ?? []).filter((m) => m.firstShowRecorded).map((m) => m.cityId));
+    const song = getSong(this.encore ? this.encore.songId : songForVisit(city, State.data.seed, visit));
 
     // Decide the tutorial + timing mode up front: lead time (and so fall speed) depends on it.
-    this.tutorialActive = !hasSeenRhythmTutorial();
+    this.tutorialActive = !this.encore && !hasSeenRhythmTutorial();
     // Wide windows + slow fall for a first-timer's first real song, but only if they've never
     // touched Settings — a returning player's own configured rhythmMode always wins.
     this.forceRelaxedFirstSong = this.tutorialActive && !hasEverOpenedSettings();
@@ -409,6 +414,10 @@ export class RhythmScene extends Phaser.Scene {
       };
       this.practiceHandOff = handOff;
       this.runPracticePass(song, handOff);
+    } else if (this.encore) {
+      // An encore has no night to set up (no goal, no wildcard, no band card): straight to the count-in.
+      this.prepareChart(city, song);
+      this.beginRealSong(city, song);
     } else {
       this.prepareChart(city, song);
       this.showTonightCard(city, () => this.beginRealSong(city, song));
@@ -422,7 +431,8 @@ export class RhythmScene extends Phaser.Scene {
   private prepareChart(city: CityDef, song: SongDef): void {
     if (this.chartPrepared) return;
     this.chartPrepared = true;
-    const arrangement = pickArrangement(song, State.data.flags);
+    // An encore plays the song's main arrangement: the story-gated hero parts belong to the tour.
+    const arrangement = this.encore ? song.arrangements[0] : pickArrangement(song, State.data.flags);
     // Real backing track when this song has one AND it actually loaded; the procedural bed
     // otherwise. Scheduled 1.2s out so the audio lands exactly on the chart's own start (see
     // startTime below) — and scheduled on the AUDIO clock inside playMusicTrack, never a scene
@@ -434,17 +444,24 @@ export class RhythmScene extends Phaser.Scene {
     };
     // The same arrangement, re-fingered per run and visit (showcraft.ts): rhythm and chords stay, the
     // lanes move. A first-ever show keeps the original.
-    const pattern = this.tutorialActive ? 'original' : chartPatternFor(State.data.seed, city.id, this.visit, this.night.newPattern);
-    this.notes = arrangement.notes.map((note) => ({ note: { ...note, l: remapLane(note.l, song.lanes, pattern) }, judged: false }));
-    this.cues = arrangement.cues.map((cue) => ({ cue, handled: false }));
+    const pattern = this.tutorialActive || this.encore ? 'original' : chartPatternFor(State.data.seed, city.id, this.visit, this.night.newPattern);
+    // Encore: the hard chart adds notes; practice plays one part after a two-bar count-in.
+    const part = this.encore?.part;
+    let chart = arrangement.notes;
+    if (this.encore?.chart === 'hard') chart = hardChart(chart, song.bpm, song.lanes);
+    if (part) chart = practiceSlice(chart, part.from, part.to, song.bpm);
+    this.notes = chart.map((note) => ({ note: { ...note, l: remapLane(note.l, song.lanes, pattern) }, judged: false }));
+    this.cues = part ? [] : arrangement.cues.map((cue) => ({ cue, handled: false }));
     this.progress.cuesTotal = this.cues.length;
-    this.progress.holdsTotal = arrangement.notes.filter((n) => (n.dur ?? 0) > 0).length;
-    this.cityLabel.setText(`${city.name} — ${song.name} · ${arrangement.label} · ${PATTERN_LABEL[pattern]}`);
+    this.progress.holdsTotal = chart.filter((n) => (n.dur ?? 0) > 0).length;
+    this.cityLabel.setText(this.encore
+      ? `Encore — ${song.name} · ${this.encore.chart === 'hard' ? 'Hard' : 'Normal'}${part ? ` · Practice ${part.label}` : ''}`
+      : `${city.name} — ${song.name} · ${arrangement.label} · ${PATTERN_LABEL[pattern]}`);
     // The Spotlight Bridge reads the chart's note times only to place the bridge; the notes
     // themselves are untouched (src/tests/spotlight.test.ts holds that).
     // The first-ever show (the rhythm tutorial) included: the offer was made in that city too.
-    this.spotPlan = spotlightPlan(State.data, city.id, this.visit, arrangement.notes.map((n) => n.t));
-    const times = arrangement.notes.map((n) => n.t);
+    this.spotPlan = this.encore ? null : spotlightPlan(State.data, city.id, this.visit, arrangement.notes.map((n) => n.t));
+    const times = chart.map((n) => n.t);
     this.noteSpan = { first: Math.min(...times), last: Math.max(...times) };
     this.sectionWash = this.add.rectangle(LANE_X_START, 0, LANE_W * song.lanes, H, 0x000000, 0).setOrigin(0, 0).setDepth(3).setName('sectionWash');
   }
@@ -457,7 +474,10 @@ export class RhythmScene extends Phaser.Scene {
     const audioStart = audio.now() + 1.2;
     if (hasTrack) {
       const buffer = this.cache.audio.get(trackKey!) as AudioBuffer;
-      audio.playMusicTrack(buffer, 1.2);
+      // Practice starts the track two bars before the part, so the count-in is the song itself.
+      const part = this.encore?.part;
+      const lead = part ? (60 / song.bpm) * 8 : 0;
+      audio.playMusicTrack(buffer, 1.2 + Math.max(0, lead - (part?.from ?? 0)), true, 0.8, part ? Math.max(0, part.from - lead) : 0);
     } else {
       audio.playAmbience(parseChordProgression(song.chordProgression), song.bpm, song.waveform);
     }
@@ -465,7 +485,7 @@ export class RhythmScene extends Phaser.Scene {
       audio.spotlight(this.spotPlan.treatment, audioStart + this.spotPlan.start, audioStart + this.spotPlan.end, parseChordProgression(song.chordProgression), song.bpm);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => audio.cancelSpotlight());
     }
-    this.createGoalChip();
+    if (!this.encore) this.createGoalChip();
     // Names the SONG as well as the arrangement. A city's two songs deliberately share
     // arrangement ids (so pre-show choices keep working), which meant this label read identically
     // on the first night and the return leg — the player could not tell the setlist had moved on.
@@ -617,7 +637,7 @@ export class RhythmScene extends Phaser.Scene {
   /** The assist metronome follows the chart clock, which follows the song. On its own scene timer
    *  it drifted from the track and clicked on through the resume count-in. */
   private tickMetronome(chartSec: number): void {
-    if (!State.data.accessibility.audioAssist) return;
+    if (!State.data.accessibility.audioAssist && !this.encore?.part) return;   // practice always clicks
     const at = metronomeBeat(chartSec, this.bpm);
     if (!at || at.beat <= this.assistBeat) return;
     this.assistBeat = at.beat;
@@ -1121,8 +1141,12 @@ export class RhythmScene extends Phaser.Scene {
     this.releaseAllHolds();
     audio.stopMusic();
     // A song plays once per tour (setlist.ts): let its decoded track go (Q15, src/core/songTracks.ts).
-    releaseSongTrack(this.game, this.ctx.songId);
+    // Practice keeps it for the next loop.
+    if (!this.encore?.part) releaseSongTrack(this.game, this.ctx.songId);
     const result = buildPerformanceResult(this.judgements, this.expressionChoices, { ...this.ctx, audienceMood: this.crowd });
+    if (this.encore) { this.finishEncore(this.encore, letterGrade(result.ratio ?? 0)); return; }
+    // The Setlist on the title screen offers every song played at a show (game/encore.ts).
+    State.data.meta = noteSongPlayed(State.data.meta, this.ctx.songId);
     for (const flag of result.unlockedFlags) State.addFlag(flag);
     // Tonight's goal: met or not, and what it was worth (showcraft.ts goalReward).
     const met = goalMet(this.goal, this.progress, true);
@@ -1153,8 +1177,40 @@ export class RhythmScene extends Phaser.Scene {
       { theme: 'vinyl', label: 'That was the show' });
   }
 
+  /** An encore is over: a full song records its grade in the profile and goes back to the
+   *  Setlist; a practice part offers the loop again. Nothing in the run changes. */
+  private finishEncore(run: EncoreRun, letter: LetterGrade): void {
+    if (run.part) { this.showPracticeCard(run, letter); return; }
+    const before = State.data.meta.encore ?? {};
+    const prev = before[run.songId]?.[run.chart];
+    State.data.meta.encore = recordEncore(before, run.songId, run.chart, letter, this.score);
+    const best = State.data.meta.encore[run.songId][run.chart]!;
+    const newBest = best.grade === letter && best.score === this.score && (!prev || prev.grade !== letter || prev.score !== this.score);
+    const hardOpened = run.chart === 'normal' && !hardUnlocked(before, run.songId) && hardUnlocked(State.data.meta.encore, run.songId);
+    saveProfile(State.data);
+    goTo(this, 'Setlist', { last: { songId: run.songId, chart: run.chart, letter, score: this.score, newBest, hardOpened } },
+      { theme: 'vinyl', label: 'Encore!' });
+  }
+
+  /** End of a practice loop: how the part went, then go again or back to the Setlist. */
+  private showPracticeCard(run: EncoreRun, letter: LetterGrade): void {
+    const c = this.add.container(0, 0).setDepth(300);
+    c.add(this.add.rectangle(0, 0, W, H, 0x101826, 0.72).setOrigin(0, 0).setInteractive());
+    c.add(this.add.rectangle(80, 420, W - 160, 380, 0x1a2436, 0.97).setOrigin(0, 0).setStrokeStyle(3, PALETTE.gold));
+    c.add(this.add.text(W / 2, 480, `PRACTICE · ${run.part!.label.toUpperCase()}`, textStyle('h1', { fontSize: '28px', color: PALETTE_HEX.gold })).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 560, letter, textStyle('title', { fontSize: '84px', color: PALETTE_HEX.cream })).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 630, 'Practice grades are not recorded.', textStyle('small', { fontSize: '17px', color: PALETTE_HEX.cream })).setOrigin(0.5));
+    c.add(createButton(this, 120, 690, 230, 70, 'Again', () => this.scene.restart({ cityId: this.cityId, encore: run }), { fillColor: PALETTE.teal, fontSize: '20px' }));
+    c.add(createButton(this, W - 350, 690, 230, 70, 'Setlist', () => {
+      releaseSongTrack(this.game, run.songId);
+      goTo(this, 'Setlist', {});
+    }, { fillColor: 0x8a6fa3, fontSize: '20px' }));
+    announce(`Practice ${run.part!.label}: ${letter}. Again, or back to the Setlist.`);
+  }
+
   /** A goal met mid-song gets its moment straight away. */
   private checkGoalLive(): void {
+    if (this.encore) return;
     this.updateGoalChip();
     if (this.goalShown || !this.goal || !goalMet(this.goal, this.progress, false)) return;
     this.goalShown = true;

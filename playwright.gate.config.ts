@@ -37,6 +37,7 @@ export default defineConfig({
     'stage.spec.ts',
     'q60-reviewer.spec.ts',
     'interruptions.spec.ts',
+    'encore.spec.ts',
   ],
   retries: 0,
   // Tests tagged @nightly run in the full suite only (they would push a device past the job's

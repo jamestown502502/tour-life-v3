@@ -180,7 +180,10 @@ export class TitleScene extends Phaser.Scene {
     }, { fillColor: 0x8fb7c9 });
     btnY += BTN_GAP;
 
-    createButton(this, W / 2 - 160, btnY, 320, BTN_ROW, 'Tour Gallery', () => this.toggleGallery(), { fillColor: 0x4a2c40 });
+    // Gallery and the Setlist (Encore mode, 2026-12-20) share a row: the column is already at the
+    // safe line.
+    createButton(this, W / 2 - 160, btnY, 155, BTN_ROW, 'Tour Gallery', () => this.toggleGallery(), { fillColor: 0x4a2c40, fontSize: '16px' });
+    createButton(this, W / 2 + 5, btnY, 155, BTN_ROW, 'Setlist', () => goTo(this, 'Setlist'), { fillColor: 0xc4704f, fontSize: '18px' });
     btnY += BTN_GAP;
 
     createButton(this, W / 2 - 160, btnY, 320, BTN_ROW, 'Saves', () => this.openSavesPicker(), { fillColor: 0x6b8a5a });

@@ -1,5 +1,6 @@
 import type { BandmateId, StatDeltas, StatKey } from '../../content/schema';
 import { SAVE_SCHEMA_VERSION } from '../const';
+import type { EncoreRecord } from '../game/encore';
 
 export interface Item {
   id: string;
@@ -86,6 +87,10 @@ export interface MetaProgress {
   tourOne?: TourOneRecord;
   /** The label's envelope, answered at the end of the second tour. */
   dealChoice?: 'sign' | 'license' | 'indie';
+  /** Songs played at a show, in play order: the Setlist offers these (game/encore.ts, 2026-12-20). */
+  songsPlayed?: string[];
+  /** Best Encore grade per song and chart (game/encore.ts). */
+  encore?: EncoreRecord;
 }
 
 export type ScreenName =
