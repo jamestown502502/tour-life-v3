@@ -39,6 +39,8 @@ import { problemSequence, channelLevel, inPocket, masterLevel, mixOutcome, MIX_C
 import { gainVerdict, GAIN_FEEDBACK, GAIN_CHANNELS, isHeavy, packIssue, SIGNAL_CHAIN, takeawayFor, MINIGAME_SKILL, MINIGAME_TRANSFER, hostReaction, priorHosted, type Tier } from '../game/craft';
 import { LISTENING_TYPES, CUE_LEAD_SEC, soundWarning, INTERVAL_LADDER, intervalCue, chordCue, transposedCue, METERS, meterClicks, claveCue } from '../game/listening';
 import { bedForCity } from '../game/ambience';
+import { pieceForMinigame } from '../game/tonightTray';
+import { addToTonight } from './tonightToast';
 
 const HELP_TEXT: Record<MiniGameDef['type'], string> = {
   timing: 'Set the level: tap when the needle is in the gold sweet spot. Left of it is too quiet (hiss), right of it clips (distortion). No penalty for missing.',
@@ -1084,6 +1086,9 @@ export class MiniGameScene extends Phaser.Scene {
     // Remembered for the return leg's social feed — the concrete callback ("they still talk about
     // that load-out") rather than a generic one about the show.
     if (!this.practice) recordMinigame(this.cityId, good, this.mg.title);
+    // However it went, it becomes a moment at tonight's show (game/tonightTray.ts).
+    const tonightPiece = this.practice ? null : pieceForMinigame(this.mg.title, good);
+    if (tonightPiece) addToTonight(this.cityId, tonightPiece);
     this.outcomeGood = good;
     this.outcomePerfect = perfect && good;
     this.clearContent();
@@ -1133,6 +1138,11 @@ export class MiniGameScene extends Phaser.Scene {
     if (earned) {
       this.contentLayer.add(this.add.text(W / 2, y, earned, textStyle('small', { fontSize: '17px', color: PALETTE_HEX.plum, wordWrap: { width: W - 140 }, align: 'center' })).setOrigin(0.5, 0));
       y += 46;
+    }
+    if (tonightPiece) {
+      const t = this.add.text(W / 2, y - 8, `+ Tonight: ${tonightPiece.label}, a mid-song cheer`, textStyle('small', { fontSize: '17px', fontStyle: '700', color: PALETTE_HEX.tealInk, wordWrap: { width: W - 140 }, align: 'center' })).setOrigin(0.5, 0);
+      this.contentLayer.add(t);
+      y = t.y + t.height + 14;
     }
     // The host answers in their own voice and remembers the last game they ran with you (2026-10-02).
     const host = this.mg.hostBandmate;

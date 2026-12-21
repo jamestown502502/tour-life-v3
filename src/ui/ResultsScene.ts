@@ -34,7 +34,7 @@ export class ResultsScene extends Phaser.Scene {
   /** 0 first visit, 1 return. Passed by RhythmScene, because the show is already recorded by now. */
   private visit = 0;
 
-  private tonight: { goal: string; met: boolean; perks: string[]; night: string | null; scouted: boolean; scoutImpressed: boolean; spotlight?: string | null } | null = null;
+  private tonight: { goal: string; met: boolean; perks: string[]; night: string | null; scouted: boolean; scoutImpressed: boolean; spotlight?: string | null; today?: string | null } | null = null;
 
   /** How far tonight's taps ran late (+) or early (-), when it was steady enough to act on. */
   private timingHintMs = 0;
@@ -175,7 +175,10 @@ export class ResultsScene extends Phaser.Scene {
     if (t.met) lines.push('Goal reward: more local love and inspiration.');
     // The Spotlight Bridge, said back (src/game/spotlight.ts): who had it, and what it did.
     if (t.spotlight) lines.push(t.spotlight);
-    addTextScrim(this, W / 2, top + 175, W - 60, 350, 0.9);
+    // What the city's day added to the show (game/tonightTray.ts), said back by name.
+    if (t.today) lines.push(t.today);
+    const extra = Math.max(0, lines.length - 4) * 34;
+    addTextScrim(this, W / 2, top + 175 + extra / 2, W - 60, 350 + extra, 0.9);
     this.add.text(W / 2, top + 30, "TONIGHT'S GOAL", textStyle('small', { fontSize: '17px', fontStyle: '700', color: PALETTE_HEX.gold })).setOrigin(0.5);
     this.add.text(W / 2, top + 70, t.goal, textStyle('h2', { fontSize: '24px', color: PALETTE_HEX.cream, align: 'center', wordWrap: { width: W - 120 } })).setOrigin(0.5);
     const word = t.met ? 'MET' : 'NOT THIS TIME';

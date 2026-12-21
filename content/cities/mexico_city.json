@@ -11,37 +11,37 @@
   "locations": [
     {
       "id": "taqueria",
-      "name": "A family-run taquería",
+      "name": "A family-run taquería", "crowd": "The taquería family",
       "sound": "griddle_sizzle",
       "sceneId": "mex_loc_taqueria"
     },
     {
       "id": "plaza",
-      "name": "A plaza where mariachi are warming up",
+      "name": "A plaza where mariachi are warming up", "crowd": "The mariachi from the plaza",
       "sound": "brass_and_chatter",
       "sceneId": "mex_loc_plaza"
     },
     {
       "id": "lucha",
-      "name": "A lucha libre gym down a side street",
+      "name": "A lucha libre gym down a side street", "crowd": "The lucha wrestlers",
       "sound": "crowd_roar",
       "sceneId": "mex_loc_lucha"
     },
     {
       "id": "terraza",
-      "name": "A rooftop terraza overlooking the Zócalo",
+      "name": "A rooftop terraza overlooking the Zócalo", "crowd": "The terraza crowd",
       "sound": "distant_bells",
       "sceneId": "mex_loc_terraza"
     },
     {
       "id": "mercado",
-      "name": "A sprawling mercado selling everything at once",
+      "name": "A sprawling mercado selling everything at once", "crowd": "The mercado vendors",
       "sound": "vendor_calls",
       "sceneId": "mex_loc_mercado"
     },
     {
       "id": "mural_courtyard",
-      "name": "A courtyard mid-mural, paint still wet",
+      "name": "A courtyard mid-mural, paint still wet", "crowd": "The muralists",
       "sound": "spray_can_hiss",
       "sceneId": "mex_loc_mural"
     }

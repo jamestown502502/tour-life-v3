@@ -96,3 +96,54 @@ export function timingHint(deltasMs: number[]): number {
 export function offsetAfterHint(currentOffsetMs: number, hintMs: number): number {
   return Math.max(AUDIO_OFFSET_MIN, Math.min(AUDIO_OFFSET_MAX, currentOffsetMs - hintMs));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Notes With Character (2026-12-20). Hi-Fi Rush's whole world moves to the beat, and Rhythm
+// Doctor gives each level one visual idea; the show here had pills falling over a painting.
+
+export type NoteShape = 'mic' | 'drum' | 'pick' | 'bass';
+
+/** Each lane's note is shaped for the instrument of the bandmate who plays it: Mira sings, Phillip
+ *  drums, Jun plays guitar, Rowan plays bass (content/bands.ts). */
+const SHAPE_OF: Record<string, NoteShape> = { mira: 'mic', phillip: 'drum', jun: 'pick', rowan: 'bass' };
+
+export function noteShapeFor(lane: number): NoteShape {
+  return SHAPE_OF[laneMate(lane)];
+}
+
+/** How hard the stage pulses at chart time `chartSec`: 1 on the beat, easing to 0 by 60% of the
+ *  way to the next one. The first beat of each bar is the accent. Before the song, nothing. */
+export function beatPulse(chartSec: number, bpm: number): { k: number; accent: boolean } {
+  if (chartSec < 0) return { k: 0, accent: false };
+  const beatSec = 60 / bpm;
+  const beat = Math.floor(chartSec / beatSec + 1e-9);
+  const into = chartSec / beatSec - beat;
+  const k = into >= 0.6 ? 0 : Math.pow(1 - into / 0.6, 2);
+  return { k, accent: beat % 4 === 0 };
+}
+
+/** The pulse is decoration: off for a device already dropping its moving lights, and for anyone
+ *  who asked for reduced motion. */
+export function pulseAllowed(o: { lite: boolean; reducedMotion: boolean }): boolean {
+  return !o.lite && !o.reducedMotion;
+}
+
+/** One visual moment per song, fired once at `atRatio` of the way through its chart. `rise` and
+ *  `fall` drift shapes behind the notes, `confetti` bursts from the top, `sweep` runs a soft band of
+ *  light across the stage. */
+export interface SignatureMoment { kind: 'rise' | 'fall' | 'confetti' | 'sweep'; colors: number[]; atRatio: number; what: string; }
+
+export const SIGNATURE_MOMENTS: Record<string, SignatureMoment> = {
+  sailor_lullaby: { kind: 'rise', colors: [0xf9a421, 0xf2c76b], atRatio: 0.62, what: 'paper lanterns' },
+  tejo_after_midnight: { kind: 'sweep', colors: [0x5aa9e6], atRatio: 0.55, what: 'the river light' },
+  neon_rain: { kind: 'fall', colors: [0xe24a9a, 0x39c5d8], atRatio: 0.58, what: 'neon rain' },
+  last_train_home: { kind: 'sweep', colors: [0xf2f0e3], atRatio: 0.7, what: 'a passing train' },
+  callejon_groove: { kind: 'confetti', colors: [0xf2683a, 0xe6d24a, 0x3e7c7b], atRatio: 0.6, what: 'papel picado' },
+  mercado_electrico: { kind: 'fall', colors: [0xf28c28, 0xe6b422], atRatio: 0.66, what: 'marigold petals' },
+  kreuzberg_static: { kind: 'sweep', colors: [0x9fc2ff], atRatio: 0.5, what: 'a laser line' },
+  hallenbad: { kind: 'rise', colors: [0x8fe3f2, 0xffffff], atRatio: 0.64, what: 'pool bubbles' },
+};
+
+export function signatureFor(songId: string): SignatureMoment | null {
+  return SIGNATURE_MOMENTS[songId] ?? null;
+}

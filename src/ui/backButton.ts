@@ -43,7 +43,7 @@ export function handleBack(game: Phaser.Game): boolean {
     return true;
   }
   const key = top.scene.key;
-  if (key === 'BandCreator') { goTo(top, 'Title'); return true; }
+  if (key === 'BandCreator' || key === 'Setlist') { goTo(top, 'Title'); return true; }
   if (PAUSABLE.includes(key)) {
     top.scene.launch('Settings', { returnTo: key });
     top.scene.pause();

@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { hasRealAsset, isPending } from '../core/assets';
 import { vanBackdropOrder } from '../game/vanArt';
-import { NOTE_OUTLINE } from '../game/stage';
+import { NOTE_OUTLINE, type NoteShape } from '../game/stage';
 import { H, PALETTE, UI_RADIUS, W } from '../const';
 import { CITY_TINTS, NIGHT_TINTS } from './palette';
 import type { BandmateId } from '../../content/schema';
@@ -461,10 +461,10 @@ export function ensurePortrait(scene: Phaser.Scene, id: BandmateId, mood: string
   return key;
 }
 
-/** Lane + note faces, sized to the lane width the caller is laying out with (keys include the
+/** Lane + choice-note faces (tap notes: ensureNoteGems), sized to the lane width the caller is laying out with (keys include the
  *  width, so two scenes with different lane widths don't collide in the texture cache). Notes
  *  fill most of the lane — bigger targets read better on a phone. */
-export function ensureLaneTextures(scene: Phaser.Scene, laneW = 140): { lane: string; noteTap: string; noteChoice: string } {
+export function ensureLaneTextures(scene: Phaser.Scene, laneW = 140): { lane: string; noteChoice: string } {
   const laneKey = `rhythm_lane_${laneW}`;
   withGraphics(scene, laneW, H, (g) => {
     g.fillStyle(PALETTE.teal, 0.18);
@@ -474,21 +474,6 @@ export function ensureLaneTextures(scene: Phaser.Scene, laneW = 140): { lane: st
   }, laneKey);
 
   const noteW = laneW - 30;
-  const noteTap = `note_tap_${noteW}`;
-  withGraphics(scene, noteW + 6, 46, (g) => {
-    // plum drop shadow, offset behind the note face
-    g.fillStyle(PALETTE.plum, 0.35);
-    g.fillRoundedRect(6, 9, noteW, 40, 12);
-    g.fillStyle(0xffffff, 1);
-    g.fillRoundedRect(0, 0, noteW, 40, 12);
-    // Reviewer Q6 (2026-12-03): a dark outer edge, so a note stays distinct from a bright stage
-    // (the gold combo glow, a tungsten rig, the outro wash) by brightness, not by colour alone.
-    g.lineStyle(3, PALETTE.gold, 1);
-    g.strokeRoundedRect(3.5, 3.5, noteW - 7, 33, 9);
-    g.lineStyle(3, NOTE_OUTLINE, 1);
-    g.strokeRoundedRect(1.5, 1.5, noteW - 3, 37, 11);
-  }, noteTap);
-
   const noteChoice = `note_choice_${noteW}`;
   withGraphics(scene, noteW + 6, 66, (g) => {
     g.fillStyle(PALETTE.plum, 0.35);
@@ -501,27 +486,108 @@ export function ensureLaneTextures(scene: Phaser.Scene, laneW = 140): { lane: st
     g.strokeRoundedRect(1.5, 1.5, noteW - 3, 57, 15);
   }, noteChoice);
 
-  return { lane: laneKey, noteTap, noteChoice };
+  return { lane: laneKey, noteChoice };
 }
 
-/** A hold-note "rail": a vertical bar fading from a solid gold head to a translucent tail,
- *  bucketed to the nearest 10px so a whole song doesn't generate one texture per note. */
-export function ensureHoldRail(scene: Phaser.Scene, heightPx: number, w = 70): string {
+/** Notes With Character (2026-12-20): one tap-note face per instrument (game/stage.ts
+ *  noteShapeFor). Drawn white with a faint lower facet and the dark outline every note wears (Q6),
+ *  then tinted the lane's colour at spawn exactly like the old pill, so the contrast the note test
+ *  checks is unchanged. The instrument mark sits in the outline colour and stays dark under tint. */
+export function ensureNoteGems(scene: Phaser.Scene, laneW = 140): Record<NoteShape, string> {
+  const w = laneW - 30, h = 40;
+  const out = {} as Record<NoteShape, string>;
+  const cx = w / 2, cy = h / 2;
+  const P = (pts: number[][]) => pts.map(([x, y]) => new Phaser.Math.Vector2(x, y));
+  const outline: Record<NoteShape, (dx: number, dy: number, inset: number) => Phaser.Math.Vector2[] | null> = {
+    mic: () => null,   // rounded capsule, drawn with fillRoundedRect
+    drum: () => null,  // rounded drum shell, drawn with fillRoundedRect plus rims
+    pick: (dx, dy, i) => P([[dx + 6 + i, dy + i], [dx + w - 6 - i, dy + i], [dx + w - i, dy + 9], [dx + cx + 16 - i * 0.6, dy + h - i], [dx + cx - 16 + i * 0.6, dy + h - i], [dx + i, dy + 9]]),
+    bass: (dx, dy, i) => P([[dx + 18 + i * 0.4, dy + i], [dx + w - 18 - i * 0.4, dy + i], [dx + w - i, dy + cy], [dx + w - 18 - i * 0.4, dy + h - i], [dx + 18 + i * 0.4, dy + h - i], [dx + i, dy + cy]]),
+  };
+  const radius: Record<NoteShape, number> = { mic: 19, drum: 8, pick: 0, bass: 0 };
+  for (const shape of ['mic', 'drum', 'pick', 'bass'] as NoteShape[]) {
+    const key = `note_gem_${shape}_${w}`;
+    out[shape] = key;
+    withGraphics(scene, w + 6, h + 6, (g) => {
+      const body = (dx: number, dy: number, inset: number, fill: () => void, stroke?: () => void) => {
+        const pts = outline[shape](dx, dy, inset);
+        fill();
+        if (pts) g.fillPoints(pts, true);
+        else g.fillRoundedRect(dx + inset, dy + inset, w - inset * 2, h - inset * 2, Math.max(2, radius[shape] - inset));
+        if (stroke) {
+          stroke();
+          if (pts) g.strokePoints(pts, true);
+          else g.strokeRoundedRect(dx + inset, dy + inset, w - inset * 2, h - inset * 2, Math.max(2, radius[shape] - inset));
+        }
+      };
+      body(6, 6, 0, () => g.fillStyle(PALETTE.plum, 0.35));                 // drop shadow
+      body(0, 0, 0, () => g.fillStyle(0xffffff, 1));                        // face
+      // lower facet: a slightly darker band, so the face reads as cut rather than flat
+      g.fillStyle(0xdcdcdc, 1);
+      if (shape === 'mic' || shape === 'drum') g.fillRoundedRect(4, cy + 3, w - 8, cy - 7, Math.min(10, radius[shape]));
+      else if (shape === 'bass') g.fillRect(20, cy + 3, w - 40, cy - 8);
+      else g.fillRect(cx - 24, cy + 3, 48, cy - 8);
+      // top glint
+      g.fillStyle(0xffffff, 0.9);
+      g.fillRoundedRect(cx - w * 0.28, 5, w * 0.56, 4, 2);
+      body(0, 0, 3.5, () => undefined, () => g.lineStyle(3, PALETTE.gold, 1));
+      body(0, 0, 1.5, () => undefined, () => g.lineStyle(3, NOTE_OUTLINE, 1));
+      // the instrument mark, centred
+      g.fillStyle(NOTE_OUTLINE, 1);
+      g.lineStyle(2.5, NOTE_OUTLINE, 1);
+      if (shape === 'mic') {
+        g.fillCircle(cx, cy - 4, 6);
+        g.fillRect(cx - 1.5, cy + 1, 3, 8);
+        g.fillRect(cx - 6, cy + 9, 12, 2.5);
+      } else if (shape === 'drum') {
+        g.strokeEllipse(cx, cy - 2, 22, 9);
+        g.lineBetween(cx - 11, cy - 2, cx - 11, cy + 6);
+        g.lineBetween(cx + 11, cy - 2, cx + 11, cy + 6);
+        g.lineBetween(cx - 11, cy + 6, cx + 11, cy + 6);
+        g.lineBetween(cx - 16, cy - 12, cx - 3, cy - 3);
+        g.lineBetween(cx + 16, cy - 12, cx + 3, cy - 3);
+        // rims across the shell
+        g.lineStyle(2, NOTE_OUTLINE, 0.55);
+        g.lineBetween(8, 9, w - 8, 9);
+        g.lineBetween(8, h - 9, w - 8, h - 9);
+      } else if (shape === 'pick') {
+        // three strings and a pick
+        g.fillTriangle(cx - 6, cy - 8, cx + 6, cy - 8, cx, cy + 6);
+        g.lineStyle(1.5, NOTE_OUTLINE, 0.7);
+        for (const dx of [-14, 14]) g.lineBetween(cx + dx, cy - 9, cx + dx, cy + 9);
+      } else {
+        // four strings and a bass clef dot pair
+        g.lineStyle(2, NOTE_OUTLINE, 0.9);
+        for (const dx of [-9, -3, 3, 9]) g.lineBetween(cx + dx, cy - 10, cx + dx, cy + 10);
+      }
+    }, key);
+  }
+  return out;
+}
+
+/** A hold note's ribbon (2026-12-20): a white core that fades toward the tail, a brighter centre
+ *  stripe and soft edges, tinted the lane's colour at spawn like the tap notes. The dark sides and
+ *  the solid head cap stay, so a ribbon separates from the stage lights by brightness (Q6). */
+export function ensureHoldRibbon(scene: Phaser.Scene, heightPx: number, w = 70): string {
   const h = Math.max(20, Math.round(heightPx / 10) * 10);
-  const key = `note_hold_rail_${w}_${h}`;
+  const key = `note_hold_ribbon_${w}_${h}`;
   withGraphics(scene, w, h, (g) => {
     const steps = Math.max(4, Math.round(h / 12));
     for (let i = 0; i < steps; i++) {
       const t = i / steps; // 0 at head (bottom), 1 at tail (top)
       const bandH = h / steps;
-      g.fillStyle(PALETTE.gold, 0.85 - t * 0.55);
-      g.fillRect(0, h - (i + 1) * bandH, w, bandH + 1);
+      const y = h - (i + 1) * bandH;
+      g.fillStyle(0xffffff, 0.8 - t * 0.5);
+      g.fillRect(3, y, w - 6, bandH + 1);
+      g.fillStyle(0xffffff, 1 - t * 0.45);
+      g.fillRect(w / 2 - 6, y, 12, bandH + 1);
     }
-    // Dark sides (Q6): the rail's gold would otherwise melt into the gold combo glow it falls through.
     g.lineStyle(3, NOTE_OUTLINE, 0.95);
     g.strokeRect(1.5, 1.5, w - 3, h - 3);
-    g.lineStyle(3, PALETTE.gold, 0.9);
-    g.strokeRoundedRect(4.5, h - 24.5, w - 9, 21, 8); // head cap, solid
+    g.fillStyle(0xffffff, 1);
+    g.fillRoundedRect(4.5, h - 24.5, w - 9, 21, 8);
+    g.lineStyle(3, NOTE_OUTLINE, 1);
+    g.strokeRoundedRect(4.5, h - 24.5, w - 9, 21, 8);
   }, key);
   return key;
 }

@@ -142,3 +142,69 @@ export function spawnConfetti(scene: Phaser.Scene): void {
     scene.time.delayedCall(3200, () => emitter.destroy());
   }
 }
+
+/** A hit breaks into a few shards of the note's own colour (Notes With Character, 2026-12-20).
+ *  Fewer and slower for a good than a perfect; nothing under reduced motion. */
+export function spawnShards(scene: Phaser.Scene, x: number, y: number, color: number, perfect: boolean): void {
+  if (State.data.accessibility.reducedMotion) return;
+  const key = ensurePixelTexture(scene, `fx_shard_${color}`, color);
+  const n = perfect ? 7 : 4;
+  const emitter = scene.add.particles(x, y, key, {
+    speed: { min: perfect ? 140 : 90, max: perfect ? 220 : 140 },
+    angle: { min: 200, max: 340 },
+    gravityY: 420,
+    rotate: { min: 0, max: 360 },
+    scale: { start: perfect ? 1.4 : 1.1, end: 0.2 },
+    lifespan: perfect ? 520 : 380,
+    emitting: false,
+  }).setDepth(12);
+  emitter.explode(n, x, y);
+  scene.time.delayedCall(600, () => emitter.destroy());
+}
+
+/** A song's signature moment (game/stage.ts SIGNATURE_MOMENTS), drawn behind the notes and kept
+ *  above the hit line's clear band. `top`/`bottom` bound the lanes' play area; `left`/`right` the
+ *  lanes. Nothing moves under reduced motion; a sweep under no-flash stays very faint. */
+export function spawnSignature(scene: Phaser.Scene, kind: 'rise' | 'fall' | 'confetti' | 'sweep', colors: number[],
+  box: { left: number; right: number; top: number; bottom: number }): void {
+  const a11y = State.data.accessibility;
+  if (a11y.reducedMotion) return;
+  const depth = 4;   // over the section wash (3), under every note (10)
+  if (kind === 'confetti') {
+    for (const color of colors) {
+      const key = ensurePixelTexture(scene, `fx_confetti_${color}`, color);
+      const e = scene.add.particles(0, 0, key, {
+        x: { min: box.left, max: box.right }, y: box.top - 10, speedY: { min: 80, max: 130 }, speedX: { min: -30, max: 30 },
+        rotate: { min: 0, max: 360 }, scale: { min: 0.8, max: 1.6 }, lifespan: { min: 2200, max: 3200 }, emitting: false,
+        deathZone: { type: 'onLeave', source: new Phaser.Geom.Rectangle(box.left - 40, box.top - 40, box.right - box.left + 80, box.bottom - box.top + 40) },
+      }).setDepth(depth);
+      e.explode(14, 0, 0);
+      scene.time.delayedCall(3400, () => e.destroy());
+    }
+    return;
+  }
+  if (kind === 'sweep') {
+    const band = scene.add.rectangle(box.left - 160, (box.top + box.bottom) / 2, 140, box.bottom - box.top, colors[0], a11y.noFlash ? 0.06 : 0.16)
+      .setDepth(depth).setBlendMode(Phaser.BlendModes.ADD);
+    scene.tweens.add({ targets: band, x: box.right + 160, duration: 1600, ease: 'Sine.easeInOut', onComplete: () => band.destroy() });
+    return;
+  }
+  const rising = kind === 'rise';
+  colors.forEach((color, i) => {
+    const key = ensurePixelTexture(scene, `fx_drift_${color}`, color);
+    const e = scene.add.particles(0, 0, key, {
+      x: { min: box.left + 10, max: box.right - 10 },
+      y: rising ? box.bottom : box.top,
+      speedY: rising ? { min: -110, max: -70 } : { min: 120, max: 190 },
+      speedX: { min: -14, max: 14 },
+      scale: rising ? { start: 1.8, end: 0.6 } : { min: 0.6, max: 1.1 },
+      alpha: { start: 0.75, end: 0 },
+      lifespan: rising ? 4200 : 3200,
+      frequency: 140 + i * 60,
+      blendMode: 'ADD',
+      deathZone: { type: 'onLeave', source: new Phaser.Geom.Rectangle(box.left - 20, box.top - 20, box.right - box.left + 40, box.bottom - box.top + 40) },
+    }).setDepth(depth);
+    scene.time.delayedCall(2600, () => e.stop());
+    scene.time.delayedCall(7200, () => e.destroy());
+  });
+}

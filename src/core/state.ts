@@ -1,5 +1,7 @@
 import type { BandmateId, StatDeltas, StatKey } from '../../content/schema';
 import { SAVE_SCHEMA_VERSION } from '../const';
+import type { EncoreRecord } from '../game/encore';
+import type { TonightTray } from '../game/tonightTray';
 
 export interface Item {
   id: string;
@@ -86,6 +88,10 @@ export interface MetaProgress {
   tourOne?: TourOneRecord;
   /** The label's envelope, answered at the end of the second tour. */
   dealChoice?: 'sign' | 'license' | 'indie';
+  /** Songs played at a show, in play order: the Setlist offers these (game/encore.ts, 2026-12-20). */
+  songsPlayed?: string[];
+  /** Best Encore grade per song and chart (game/encore.ts). */
+  encore?: EncoreRecord;
 }
 
 export type ScreenName =
@@ -180,6 +186,9 @@ export interface RunState {
   /** Spotlight Bridge offers this run (src/game/spotlight.ts), oldest first. Optional and additive:
    *  a save from before 2026-10-12 simply has none, which is exactly a run with no offers yet. */
   spotlights?: SpotlightRecord[];
+  /** Tonight's tray (src/game/tonightTray.ts, 2026-12-20): what this city's day added to its show.
+   *  Emptied when the show is played. Optional and additive, like every field above. */
+  tonight?: TonightTray;
   /** Promise moments answered this run (content/promiseMoments.ts), oldest first. Additive. */
   promiseMoments?: PromiseMomentRecord[];
   log: string[];

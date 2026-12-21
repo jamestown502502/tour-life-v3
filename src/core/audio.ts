@@ -493,7 +493,7 @@ class AudioSystem {
    *  same musicGain bus playAmbience uses, crossfading out whatever was already playing the same
    *  way switching songs already does. duckMusic/setVolume('music')/stopMusic all keep working
    *  unchanged since they only ever touch musicGain, never the source feeding it. */
-  playMusicTrack(buffer: AudioBuffer, delaySeconds = 0, loop = true, fadeInSeconds = 0.8): void {
+  playMusicTrack(buffer: AudioBuffer, delaySeconds = 0, loop = true, fadeInSeconds = 0.8, offsetSeconds = 0): void {
     if (!this.ctx) return;
     const ctx = this.ctx;
     const previous = this.musicNodes;
@@ -514,7 +514,8 @@ class AudioSystem {
     // mechanism behind the stale-clock bug that made a song end before it began — so on a slow
     // device it would drift audibly. AudioContext.currentTime is sample-accurate and unaffected
     // by frame rate.
-    src.start(delaySeconds > 0 ? ctx.currentTime + delaySeconds : 0);
+    // offsetSeconds: start partway in (Encore practice loops a part of the song, game/encore.ts).
+    src.start(delaySeconds > 0 ? ctx.currentTime + delaySeconds : 0, offsetSeconds);
 
     let stopped = false;
     this.musicNodes = {

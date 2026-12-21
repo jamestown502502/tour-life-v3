@@ -18,7 +18,7 @@ import { evaluateCondition } from '../game/condition';
 import { availabilityFlag } from '../game/scenePool';
 import { arcStageFor, stageAllows, type ArcStage } from '../game/arc';
 import { arrangementFlag } from '../game/rhythm';
-import type { CityDef, DialogueChoice, DialogueNode, LocationDef } from '../../content/schema';
+import type { BandmateId, CityDef, DialogueChoice, DialogueNode, LocationDef } from '../../content/schema';
 import { addTextScrim, textStyle } from './textStyles';
 import { addHelpButton } from './HelpButton';
 import { addMenuButton } from './MenuButton';
@@ -28,6 +28,8 @@ import { buildFeed } from '../game/social';
 import { showSocialFeed } from './SocialFeed';
 import { makeRng } from '../core/rng';
 import { WEATHER_EFFECTS, weatherAppliedFlag } from '../game/weather';
+import { pieceForLocation, pieceForScene } from '../game/tonightTray';
+import { addToTonight, showTonightToast } from './tonightToast';
 import { currentStopFor } from '../game/route';
 import { bridgeWindow, offerLine, proposerFor, recordFor, stageOf, BANDMATE_NAME } from '../game/spotlight';
 import { SPOTLIGHT } from '../../content/spotlight';
@@ -391,6 +393,9 @@ export class CityScene extends Phaser.Scene {
     this.walkHistory = [];
     this.walk(loc.sceneId, () => {
       this.locationsVisited.add(loc.id);
+      // The day builds the show: people from here come tonight (game/tonightTray.ts).
+      const piece = pieceForLocation(loc);
+      if (addToTonight(this.city.id, piece)) showTonightToast(this, piece);
       // Persisted immediately, before rendering the next picker — an interruption right here
       // (between two locations) is exactly the gap the old code left unprotected.
       State.setProgress({ screen: 'city', cityId: this.city.id, nodeId: 'locations', locationsVisited: [...this.locationsVisited] });
@@ -467,7 +472,11 @@ export class CityScene extends Phaser.Scene {
     // A new top-level walk chain per entry — "back" shouldn't reach into whichever
     // relationship-pool entry (or location) came before this one.
     this.walkHistory = [];
-    this.walk(entry.sceneId, () => this.playNextRelationshipScene());
+    this.walk(entry.sceneId, () => {
+      const piece = pieceForScene(entry.bandmate as BandmateId);
+      if (addToTonight(this.city.id, piece)) showTonightToast(this, piece);
+      this.playNextRelationshipScene();
+    });
   }
 
   private startPreshow(): void {

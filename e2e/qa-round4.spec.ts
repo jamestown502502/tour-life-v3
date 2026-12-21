@@ -52,7 +52,8 @@ test.describe('fresh title', () => {
   });
 
   test('#4 TalkBack can reach every title button: each is a labelled DOM button over the canvas', async ({ page }) => {
-    await page.waitForFunction(() => document.querySelectorAll('#a11y-buttons button').length >= 5, null, { timeout: 8000 });
+    // the buttons fade in one after another; wait for the last one, How to Play
+    await page.waitForFunction(() => !!document.querySelector('#a11y-buttons button[aria-label="How to Play"]'), null, { timeout: 8000 });
     const labels = await page.locator('#a11y-buttons button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')));
     for (const want of ['New Run', 'Settings', 'How to Play', 'Saves']) expect(labels).toContain(want);
     // placed over the drawn button, and focusable with a visible ring

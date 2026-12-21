@@ -4,7 +4,7 @@
 // calls getCity(), which throws on an unknown id — that used to freeze the game mid-transition
 // instead of landing anywhere; see src/game/resume.ts's own comment).
 import { describe, expect, it } from 'vitest';
-import { resumeTarget, isResumable, continueLabel } from '../game/resume';
+import { resumeTarget, isResumable, continueLabel, settingsSaveTarget } from '../game/resume';
 import { State } from '../core/state';
 import type { ScreenName } from '../core/state';
 
@@ -117,5 +117,24 @@ describe('resumeTarget (Workstream 2: every resume path lands playable)', () => 
     const data = target.data as { locationsVisited?: string[]; relationshipsPlayed?: string[] };
     expect(data.locationsVisited).toBeUndefined();
     expect(data.relationshipsPlayed).toBeUndefined();
+  });
+});
+
+// 2026-12-20: on a fresh page load the title screen holds a blank state, not the saved tour
+// (Continue loads that only when tapped). A Settings toggle there saved the blank state over the
+// tour, and Continue was gone. Settings now save the run only when it is a started tour.
+describe('settingsSaveTarget: settings never overwrite a saved tour with the title screen', () => {
+  const at = (screen: ScreenName, bandName = 'The Band') => ({
+    ...State.data, band: { ...State.data.band, name: bandName }, progress: { screen } as never,
+  });
+  it('the title screen (and an encore launched from it) saves only the profile', () => {
+    expect(settingsSaveTarget(at('title'))).toBe('profile');
+  });
+  it('a band creator with no band yet saves only the profile', () => {
+    expect(settingsSaveTarget(at('bandCreator', ''))).toBe('profile');
+  });
+  it('a tour in progress saves the run, as before', () => {
+    expect(settingsSaveTarget(at('city'))).toBe('run');
+    expect(settingsSaveTarget(at('bandCreator', 'Named'))).toBe('run');
   });
 });

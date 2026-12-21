@@ -3,10 +3,11 @@ import {
   H, PALETTE, PALETTE_HEX, W, RHYTHM_LEAD_MS, RHYTHM_HIT_LINE_Y, RHYTHM_SPAWN_Y, RHYTHM_LANE_W, RHYTHM_LANE_X_START,
   PRACTICE_PASS_WATCHDOG_MS,
 } from '../const';
-import { ensureCueIcon, ensureCrowdFigure, ensureHitLineGlow, ensureHoldRail, ensureLaneTextures, ensureRhythmStageBackdrop, BANDMATE_BASE } from '../art/sprites';
+import { ensureCueIcon, ensureCrowdFigure, ensureHitLineGlow, ensureHoldRibbon, ensureLaneTextures, ensureNoteGems, ensureRhythmStageBackdrop, BANDMATE_BASE } from '../art/sprites';
 import { addCoverBackground } from '../art/background';
-import { spawnPerfectSpark, comboPop, hitstop, shake, spawnRingPulse, spawnConfetti } from '../art/effects';
-import { laneMate, noteTint, mateMoodFor, glowAlpha, backRowFilled, lightRigFor, stageLite, LANE_KEYS, MATE_REST_MOOD, timingHint } from '../game/stage';
+import { spawnPerfectSpark, comboPop, hitstop, shake, spawnRingPulse, spawnConfetti, spawnShards, spawnSignature } from '../art/effects';
+import { laneMate, noteTint, mateMoodFor, glowAlpha, backRowFilled, lightRigFor, stageLite, LANE_KEYS, MATE_REST_MOOD, timingHint,
+  noteShapeFor, beatPulse, pulseAllowed, signatureFor, type NoteShape } from '../game/stage';
 import { goTo, fadeIn } from './transition';
 import { createButton } from './Button';
 import { State } from '../core/state';
@@ -19,10 +20,11 @@ import { getCity, getSong } from '../game/content';
 import { songForVisit, visitIndexFor } from '../game/setlist';
 import {
   adjustedHitMs, buildPerformanceResult, letterGrade, combineHoldJudgement, effectiveWindows, judgeHit,
-  pickArrangement, scoreForHit, type HitJudgement, type PerformanceContext,
+  pickArrangement, scoreForHit, type HitJudgement, type LetterGrade, type PerformanceContext,
 } from '../game/rhythm';
 import type { ChartCue, ChartNote, ChoiceCueType } from '../../content/schema';
-import { saveRun } from '../core/save';
+import { saveProfile, saveRun } from '../core/save';
+import { hardChart, hardUnlocked, noteSongPlayed, practiceSlice, recordEncore, type EncoreRun } from '../game/encore';
 import { recordShow } from '../game/memory';
 import { showBandFor } from '../game/social';
 import { textStyle } from './textStyles';
@@ -45,6 +47,8 @@ import { wildcardFor } from '../game/wildcard';
 import { routeArcRole } from '../game/route';
 import { stamp } from '../art/juice';
 import { spotlightPlan, spotlightAfterLine, BANDMATE_NAME } from '../game/spotlight';
+import { trayEffects, trayFor, trayResultLine, pieceLine, type TrayEffects } from '../game/tonightTray';
+import type { BandmateId } from '../../content/schema';
 import { SongClock, countInLabel } from '../game/songClock';
 import { releaseSongTrack } from '../core/songTracks';
 
@@ -125,6 +129,20 @@ export class RhythmScene extends Phaser.Scene {
   private activeHolds = new Map<number, NoteState>();
   /** Which visit to this city tonight is (0 first, 1 return), fixed at create(). */
   private visit = 0;
+  /** Set when the Setlist started this song (game/encore.ts): replayed outside the tour, so it
+   *  touches no stats, flags or city memory, only the profile's Setlist records. */
+  private encore: EncoreRun | null = null;
+  /** Notes With Character (2026-12-20): the instrument-shaped note faces, the hit line and a
+   *  wash that pulse on the beat, and whether this song's signature moment has played. */
+  private gems: Record<NoteShape, string> | null = null;
+  private hitLine: Phaser.GameObjects.Image | null = null;
+  private beatWash: Phaser.GameObjects.Rectangle | null = null;
+  private signatureDone = false;
+  /** The Day Builds the Show (game/tonightTray.ts): what today added, who still has a miss to
+   *  cover, and whether the mid-song cheer has come. Set fresh in create(). */
+  private tray!: TrayEffects;
+  private coverQueue: BandmateId[] = [];
+  private trayMomentDone = true;
   /** Lanes currently pressed (finger or key). QA #3: press-and-hold that started a little early
    *  used to do nothing at all — attemptHit only fires on the down edge, so a held finger never
    *  met the hold note. update() now arms the hold the moment the note enters the window. */
@@ -178,8 +196,9 @@ export class RhythmScene extends Phaser.Scene {
   private chartPrepared = false;
   private progress: GoalProgress = { bestStreak: 0, holdsDropped: 0, cuesTaken: 0, cuesTotal: 0, misses: 0, crowdPeak: 0, holdsTotal: 0 };
 
-  init(data: { cityId: string }): void {
+  init(data: { cityId: string; encore?: EncoreRun }): void {
     this.cityId = data.cityId;
+    this.encore = data.encore ?? null;
     this.notes = [];
     this.cues = [];
     this.judgements = [];
@@ -234,6 +253,10 @@ export class RhythmScene extends Phaser.Scene {
     this.sectionWash = null;
     this.section = '';
     this.chartPrepared = false;
+    this.gems = null;
+    this.hitLine = null;
+    this.beatWash = null;
+    this.signatureDone = false;
     this.progress = { bestStreak: 0, holdsDropped: 0, cuesTaken: 0, cuesTotal: 0, misses: 0, crowdPeak: 0, holdsTotal: 0 };
   }
 
@@ -249,11 +272,11 @@ export class RhythmScene extends Phaser.Scene {
     const city = getCity(this.cityId);
     // Which of the city's two songs tonight is: the seed picks the opener, and the return leg
     // always plays the other one, so a city never repeats a song (src/game/setlist.ts).
-    const visit = visitIndexFor(city.id, (State.data.cityMemories ?? []).filter((m) => m.firstShowRecorded).map((m) => m.cityId));
-    const song = getSong(songForVisit(city, State.data.seed, visit));
+    const visit = this.encore ? 0 : visitIndexFor(city.id, (State.data.cityMemories ?? []).filter((m) => m.firstShowRecorded).map((m) => m.cityId));
+    const song = getSong(this.encore ? this.encore.songId : songForVisit(city, State.data.seed, visit));
 
     // Decide the tutorial + timing mode up front: lead time (and so fall speed) depends on it.
-    this.tutorialActive = !hasSeenRhythmTutorial();
+    this.tutorialActive = !this.encore && !hasSeenRhythmTutorial();
     // Wide windows + slow fall for a first-timer's first real song, but only if they've never
     // touched Settings — a returning player's own configured rhythmMode always wins.
     this.forceRelaxedFirstSong = this.tutorialActive && !hasEverOpenedSettings();
@@ -271,7 +294,12 @@ export class RhythmScene extends Phaser.Scene {
     const stopIndex = Math.max(0, State.data.currentCityIndex);
     this.night = wildcardNight(wildcardFor(State.data.seed).id, routeArcRole(stopIndex, State.data.route.length));
     this.shieldLeft = this.perks.comboShield;
-    this.crowd = Phaser.Math.Clamp(this.crowd + this.perks.crowdStart + this.night.crowdStart, 0, 100);
+    // An encore replays a song, not a day: no tray.
+    this.tray = trayEffects(this.encore ? undefined : State.data.tonight, city.id);
+    this.coverQueue = [...this.tray.covers];
+    this.shieldLeft += this.coverQueue.length;
+    this.trayMomentDone = this.tray.moments.length === 0;
+    this.crowd = Phaser.Math.Clamp(this.crowd + this.perks.crowdStart + this.night.crowdStart + this.tray.crowdStart, 0, 100);
     const stageBgKey = ensureRhythmStageBackdrop(this, city.id, visit);
     addCoverBackground(this, stageBgKey);
     if (hasRealAsset(stageBgKey)) this.veilStageBackdrop();
@@ -284,7 +312,10 @@ export class RhythmScene extends Phaser.Scene {
       this.laneFlashes.push(flash);
     }
     const hitLineKey = ensureHitLineGlow(this, LANE_W * song.lanes);
-    this.add.image(LANE_X_START, HIT_LINE_Y - 14, hitLineKey).setOrigin(0, 0).setDepth(6);
+    this.hitLine = this.add.image(LANE_X_START, HIT_LINE_Y - 14, hitLineKey).setOrigin(0, 0).setDepth(6);
+    // The stage breathes on the beat: a faint wash of the city's light over the lanes (pulseStage).
+    this.beatWash = this.add.rectangle(LANE_X_START, 0, LANE_W * song.lanes, HIT_LINE_Y - 30, lightRigFor(city.id).colors[0], 1)
+      .setOrigin(0, 0).setAlpha(0).setDepth(2).setBlendMode(Phaser.BlendModes.ADD).setName('beatWash');
     this.buildStage(city.id, song.lanes);
 
     this.scoreText = this.add.text(24, 24, 'Score: 0', textStyle('h2', { fontSize: '22px', color: PALETTE_HEX.cream })).setDepth(50);
@@ -326,6 +357,7 @@ export class RhythmScene extends Phaser.Scene {
       const key = this.hasRealCrowd ? `crowd_${this.cityId}_m${i + 1}_bad` : ensureCrowdFigure(this, false);
       const fig = this.add.image(x, crowdY, key).setOrigin(0.5, 1).setDepth(50);
       if (this.hasRealCrowd) fig.setDisplaySize(78, 109); else fig.setDisplaySize(36, 48);
+      fig.setData('restY', crowdY);   // where the beat bob returns to (pulseStage)
       this.crowdFigures.push(fig);
       if (this.hasRealCrowd && names) {
         this.add.text(x, crowdY + 14, names[i], textStyle('small', {
@@ -409,6 +441,10 @@ export class RhythmScene extends Phaser.Scene {
       };
       this.practiceHandOff = handOff;
       this.runPracticePass(song, handOff);
+    } else if (this.encore) {
+      // An encore has no night to set up (no goal, no wildcard, no band card): straight to the count-in.
+      this.prepareChart(city, song);
+      this.beginRealSong(city, song);
     } else {
       this.prepareChart(city, song);
       this.showTonightCard(city, () => this.beginRealSong(city, song));
@@ -422,7 +458,8 @@ export class RhythmScene extends Phaser.Scene {
   private prepareChart(city: CityDef, song: SongDef): void {
     if (this.chartPrepared) return;
     this.chartPrepared = true;
-    const arrangement = pickArrangement(song, State.data.flags);
+    // An encore plays the song's main arrangement: the story-gated hero parts belong to the tour.
+    const arrangement = this.encore ? song.arrangements[0] : pickArrangement(song, State.data.flags);
     // Real backing track when this song has one AND it actually loaded; the procedural bed
     // otherwise. Scheduled 1.2s out so the audio lands exactly on the chart's own start (see
     // startTime below) — and scheduled on the AUDIO clock inside playMusicTrack, never a scene
@@ -434,17 +471,24 @@ export class RhythmScene extends Phaser.Scene {
     };
     // The same arrangement, re-fingered per run and visit (showcraft.ts): rhythm and chords stay, the
     // lanes move. A first-ever show keeps the original.
-    const pattern = this.tutorialActive ? 'original' : chartPatternFor(State.data.seed, city.id, this.visit, this.night.newPattern);
-    this.notes = arrangement.notes.map((note) => ({ note: { ...note, l: remapLane(note.l, song.lanes, pattern) }, judged: false }));
-    this.cues = arrangement.cues.map((cue) => ({ cue, handled: false }));
+    const pattern = this.tutorialActive || this.encore ? 'original' : chartPatternFor(State.data.seed, city.id, this.visit, this.night.newPattern);
+    // Encore: the hard chart adds notes; practice plays one part after a two-bar count-in.
+    const part = this.encore?.part;
+    let chart = arrangement.notes;
+    if (this.encore?.chart === 'hard') chart = hardChart(chart, song.bpm, song.lanes);
+    if (part) chart = practiceSlice(chart, part.from, part.to, song.bpm);
+    this.notes = chart.map((note) => ({ note: { ...note, l: remapLane(note.l, song.lanes, pattern) }, judged: false }));
+    this.cues = part ? [] : arrangement.cues.map((cue) => ({ cue, handled: false }));
     this.progress.cuesTotal = this.cues.length;
-    this.progress.holdsTotal = arrangement.notes.filter((n) => (n.dur ?? 0) > 0).length;
-    this.cityLabel.setText(`${city.name} — ${song.name} · ${arrangement.label} · ${PATTERN_LABEL[pattern]}`);
+    this.progress.holdsTotal = chart.filter((n) => (n.dur ?? 0) > 0).length;
+    this.cityLabel.setText(this.encore
+      ? `Encore — ${song.name} · ${this.encore.chart === 'hard' ? 'Hard' : 'Normal'}${part ? ` · Practice ${part.label}` : ''}`
+      : `${city.name} — ${song.name} · ${arrangement.label} · ${PATTERN_LABEL[pattern]}`);
     // The Spotlight Bridge reads the chart's note times only to place the bridge; the notes
     // themselves are untouched (src/tests/spotlight.test.ts holds that).
     // The first-ever show (the rhythm tutorial) included: the offer was made in that city too.
-    this.spotPlan = spotlightPlan(State.data, city.id, this.visit, arrangement.notes.map((n) => n.t));
-    const times = arrangement.notes.map((n) => n.t);
+    this.spotPlan = this.encore ? null : spotlightPlan(State.data, city.id, this.visit, arrangement.notes.map((n) => n.t));
+    const times = chart.map((n) => n.t);
     this.noteSpan = { first: Math.min(...times), last: Math.max(...times) };
     this.sectionWash = this.add.rectangle(LANE_X_START, 0, LANE_W * song.lanes, H, 0x000000, 0).setOrigin(0, 0).setDepth(3).setName('sectionWash');
   }
@@ -457,7 +501,10 @@ export class RhythmScene extends Phaser.Scene {
     const audioStart = audio.now() + 1.2;
     if (hasTrack) {
       const buffer = this.cache.audio.get(trackKey!) as AudioBuffer;
-      audio.playMusicTrack(buffer, 1.2);
+      // Practice starts the track two bars before the part, so the count-in is the song itself.
+      const part = this.encore?.part;
+      const lead = part ? (60 / song.bpm) * 8 : 0;
+      audio.playMusicTrack(buffer, 1.2 + Math.max(0, lead - (part?.from ?? 0)), true, 0.8, part ? Math.max(0, part.from - lead) : 0);
     } else {
       audio.playAmbience(parseChordProgression(song.chordProgression), song.bpm, song.waveform);
     }
@@ -465,7 +512,7 @@ export class RhythmScene extends Phaser.Scene {
       audio.spotlight(this.spotPlan.treatment, audioStart + this.spotPlan.start, audioStart + this.spotPlan.end, parseChordProgression(song.chordProgression), song.bpm);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => audio.cancelSpotlight());
     }
-    this.createGoalChip();
+    if (!this.encore) this.createGoalChip();
     // Names the SONG as well as the arrangement. A city's two songs deliberately share
     // arrangement ids (so pre-show choices keep working), which meant this label read identically
     // on the first night and the return leg — the player could not tell the setlist had moved on.
@@ -574,7 +621,9 @@ export class RhythmScene extends Phaser.Scene {
 
     // TAP lands on beat 4.
     at(4 - leadBeats, () => {
-      const tapNote = this.add.image(this.laneCenterX(0), SPAWN_Y, tex.noteTap).setDepth(60);
+      // the same note the song will send down lane 0 (Mira's mic), so the demo shows the real thing
+      const tapNote = this.add.image(this.laneCenterX(0), SPAWN_Y, ensureNoteGems(this, LANE_W)[noteShapeFor(0)]).setDepth(60)
+        .setTint(noteTint(BANDMATE_BASE[laneMate(0)]));
       this.tweens.add({
         targets: tapNote, y: HIT_LINE_Y, duration: this.leadMs, ease: 'Linear',
         onComplete: () => {
@@ -588,8 +637,9 @@ export class RhythmScene extends Phaser.Scene {
     // HOLD lands on beat 8.
     at(8 - leadBeats, () => {
       label.setText('Hold notes: press and hold until they end.');
-      const railKey = ensureHoldRail(this, 220, HOLD_RAIL_W);
-      const rail = this.add.image(this.laneCenterX(2), SPAWN_Y, railKey).setOrigin(0.5, 1).setDepth(60);
+      const railKey = ensureHoldRibbon(this, 220, HOLD_RAIL_W);
+      const rail = this.add.image(this.laneCenterX(2), SPAWN_Y, railKey).setOrigin(0.5, 1).setDepth(60)
+        .setTint(noteTint(BANDMATE_BASE[laneMate(2)]));
       this.tweens.add({
         targets: rail, y: HIT_LINE_Y, duration: this.leadMs, ease: 'Linear',
         onComplete: () => { this.flashLane(2, 'good'); rail.destroy(); },
@@ -617,7 +667,7 @@ export class RhythmScene extends Phaser.Scene {
   /** The assist metronome follows the chart clock, which follows the song. On its own scene timer
    *  it drifted from the track and clicked on through the resume count-in. */
   private tickMetronome(chartSec: number): void {
-    if (!State.data.accessibility.audioAssist) return;
+    if (!State.data.accessibility.audioAssist && !this.encore?.part) return;   // practice always clicks
     const at = metronomeBeat(chartSec, this.bpm);
     if (!at || at.beat <= this.assistBeat) return;
     this.assistBeat = at.beat;
@@ -662,12 +712,14 @@ export class RhythmScene extends Phaser.Scene {
       if (ns.note.type === 'hold') {
         if (!ns.sprite) {
           const railHeight = (ns.note.dur ?? 0.2) * 1000 * this.pxPerMs;
-          ns.sprite = this.add.image(lane, y, ensureHoldRail(this, railHeight, HOLD_RAIL_W)).setOrigin(0.5, 1).setDepth(10);
+          ns.sprite = this.add.image(lane, y, ensureHoldRibbon(this, railHeight, HOLD_RAIL_W)).setOrigin(0.5, 1).setDepth(10)
+            .setTint(noteTint(BANDMATE_BASE[laneMate(ns.note.l)]));
           this.maybeShowHoldHint(lane);
         } else ns.sprite.setPosition(lane, y);
       } else {
         if (!ns.sprite) {
-          ns.sprite = this.add.image(lane, y, ns.note.type === 'tap' ? tex.noteTap : tex.noteChoice).setDepth(10);
+          const gems = this.gems ?? (this.gems = ensureNoteGems(this, LANE_W));
+          ns.sprite = this.add.image(lane, y, ns.note.type === 'tap' ? gems[noteShapeFor(ns.note.l)] : tex.noteChoice).setDepth(10);
           if (ns.note.type === 'tap') ns.sprite.setTint(noteTint(BANDMATE_BASE[laneMate(ns.note.l)]));
         }
         else ns.sprite.setPosition(lane, y);
@@ -694,6 +746,9 @@ export class RhythmScene extends Phaser.Scene {
     }
 
     this.updateSection(t);
+    this.pulseStage(t);
+    this.maybeSignature(t);
+    this.maybeTrayMoment(t);
     // A device that cannot keep up loses the moving lights, never the notes or the band.
     if (!this.stageIsLite && stageLite(this.game.loop.actualFps, t)) {
       this.stageIsLite = true;
@@ -943,7 +998,12 @@ export class RhythmScene extends Phaser.Scene {
     if (judgement === 'miss') this.progress.misses += 1;
     // Jun close: the first few misses do not break the combo.
     const shielded = judgement === 'miss' && this.combo > 0 && this.shieldLeft > 0;
-    if (shielded) { this.shieldLeft -= 1; this.showShieldText(lane); }
+    if (shielded) {
+      this.shieldLeft -= 1;
+      // Today's bandmates cover first, each by name; Jun's own shield after.
+      const mate = this.coverQueue.shift();
+      this.showShieldText(lane, mate ? `${BANDMATE_NAME[mate]} covers it` : 'Jun covers it');
+    }
     this.combo = judgement === 'miss' ? (shielded ? this.combo : 0) : this.combo + 1;
     this.progress.bestStreak = Math.max(this.progress.bestStreak, this.combo);
     if (this.combo === 0) this.comboMilestonesShown.clear();
@@ -970,10 +1030,12 @@ export class RhythmScene extends Phaser.Scene {
       this.vibrate(15);
       spawnPerfectSpark(this, hitX, HIT_LINE_Y);
       spawnRingPulse(this, hitX, HIT_LINE_Y, PALETTE.gold);
+      spawnShards(this, hitX, HIT_LINE_Y, noteTint(BANDMATE_BASE[laneMate(lane)]), true);
       hitstop(this, 30);
     } else if (judgement === 'good') {
       this.playHitSfx('good');
       spawnRingPulse(this, hitX, HIT_LINE_Y, PALETTE.cream);
+      spawnShards(this, hitX, HIT_LINE_Y, noteTint(BANDMATE_BASE[laneMate(lane)]), false);
     } else if (judgement === 'ok') {
       this.playHitSfx('ok');
     } else {
@@ -1121,8 +1183,12 @@ export class RhythmScene extends Phaser.Scene {
     this.releaseAllHolds();
     audio.stopMusic();
     // A song plays once per tour (setlist.ts): let its decoded track go (Q15, src/core/songTracks.ts).
-    releaseSongTrack(this.game, this.ctx.songId);
+    // Practice keeps it for the next loop.
+    if (!this.encore?.part) releaseSongTrack(this.game, this.ctx.songId);
     const result = buildPerformanceResult(this.judgements, this.expressionChoices, { ...this.ctx, audienceMood: this.crowd });
+    if (this.encore) { this.finishEncore(this.encore, letterGrade(result.ratio ?? 0)); return; }
+    // The Setlist on the title screen offers every song played at a show (game/encore.ts).
+    State.data.meta = noteSongPlayed(State.data.meta, this.ctx.songId);
     for (const flag of result.unlockedFlags) State.addFlag(flag);
     // Tonight's goal: met or not, and what it was worth (showcraft.ts goalReward).
     const met = goalMet(this.goal, this.progress, true);
@@ -1140,6 +1206,9 @@ export class RhythmScene extends Phaser.Scene {
     // Remember the night. The route can book this city again on the return leg, and when it does
     // the town's reaction to THIS show is what the social feed is built from.
     recordShow(this.cityId, showBandFor(result.grade), State.data.localLove[this.cityId] ?? 0);
+    // The day's tray has played: said back on Results, then emptied for the next city.
+    const todayLine = trayResultLine(trayFor(State.data.tonight, this.cityId));
+    State.data.tonight = undefined;
     // The show is recorded: if the app closes on the results screen, Continue resumes after the
     // show, never replays it (2026-10-07).
     State.setProgress({ screen: 'city', cityId: this.cityId, nodeId: 'afterShow' });
@@ -1149,12 +1218,44 @@ export class RhythmScene extends Phaser.Scene {
     goTo(this, 'Results', { cityId: this.cityId, result, visit: this.visit,
       timingHintMs: timingHint(this.hitDeltas),
       tonight: { goal: this.goal.text, met, perks: this.perks.lines, night: this.night.line, scouted: this.night.scouted, scoutImpressed, letter,
-        spotlight: spotlightAfterLine(State.data, this.cityId, this.visit) } },
+        spotlight: spotlightAfterLine(State.data, this.cityId, this.visit), today: todayLine } },
       { theme: 'vinyl', label: 'That was the show' });
+  }
+
+  /** An encore is over: a full song records its grade in the profile and goes back to the
+   *  Setlist; a practice part offers the loop again. Nothing in the run changes. */
+  private finishEncore(run: EncoreRun, letter: LetterGrade): void {
+    if (run.part) { this.showPracticeCard(run, letter); return; }
+    const before = State.data.meta.encore ?? {};
+    const prev = before[run.songId]?.[run.chart];
+    State.data.meta.encore = recordEncore(before, run.songId, run.chart, letter, this.score);
+    const best = State.data.meta.encore[run.songId][run.chart]!;
+    const newBest = best.grade === letter && best.score === this.score && (!prev || prev.grade !== letter || prev.score !== this.score);
+    const hardOpened = run.chart === 'normal' && !hardUnlocked(before, run.songId) && hardUnlocked(State.data.meta.encore, run.songId);
+    saveProfile(State.data);
+    goTo(this, 'Setlist', { last: { songId: run.songId, chart: run.chart, letter, score: this.score, newBest, hardOpened } },
+      { theme: 'vinyl', label: 'Encore!' });
+  }
+
+  /** End of a practice loop: how the part went, then go again or back to the Setlist. */
+  private showPracticeCard(run: EncoreRun, letter: LetterGrade): void {
+    const c = this.add.container(0, 0).setDepth(300);
+    c.add(this.add.rectangle(0, 0, W, H, 0x101826, 0.72).setOrigin(0, 0).setInteractive());
+    c.add(this.add.rectangle(80, 420, W - 160, 380, 0x1a2436, 0.97).setOrigin(0, 0).setStrokeStyle(3, PALETTE.gold));
+    c.add(this.add.text(W / 2, 480, `PRACTICE · ${run.part!.label.toUpperCase()}`, textStyle('h1', { fontSize: '28px', color: PALETTE_HEX.gold })).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 560, letter, textStyle('title', { fontSize: '84px', color: PALETTE_HEX.cream })).setOrigin(0.5));
+    c.add(this.add.text(W / 2, 630, 'Practice grades are not recorded.', textStyle('small', { fontSize: '17px', color: PALETTE_HEX.cream })).setOrigin(0.5));
+    c.add(createButton(this, 120, 690, 230, 70, 'Again', () => this.scene.restart({ cityId: this.cityId, encore: run }), { fillColor: PALETTE.teal, fontSize: '20px' }));
+    c.add(createButton(this, W - 350, 690, 230, 70, 'Setlist', () => {
+      releaseSongTrack(this.game, run.songId);
+      goTo(this, 'Setlist', {});
+    }, { fillColor: 0x8a6fa3, fontSize: '20px' }));
+    announce(`Practice ${run.part!.label}: ${letter}. Again, or back to the Setlist.`);
   }
 
   /** A goal met mid-song gets its moment straight away. */
   private checkGoalLive(): void {
+    if (this.encore) return;
     this.updateGoalChip();
     if (this.goalShown || !this.goal || !goalMet(this.goal, this.progress, false)) return;
     this.goalShown = true;
@@ -1169,7 +1270,10 @@ export class RhythmScene extends Phaser.Scene {
   private showTonightCard(city: CityDef, start: () => void): void {
     const rows = bandmateHelpRows(State.data.relationships);
     const c = this.add.container(0, 0).setDepth(300);
-    const top = 150, h = 820;
+    // What the day added (game/tonightTray.ts) gets its own block; the card grows to hold it.
+    const pieces = trayFor(State.data.tonight, city.id);
+    const extra = pieces.length ? 52 + pieces.length * 30 : 0;
+    const top = 150 - Math.floor(extra / 2), h = 820 + extra;
     c.add(this.add.rectangle(0, 0, W, H, 0x101826, 0.72).setOrigin(0, 0).setInteractive());
     c.add(this.add.rectangle(40, top, W - 80, h, 0x1a2436, 0.97).setOrigin(0, 0).setStrokeStyle(3, PALETTE.gold));
     c.add(this.add.text(W / 2, top + 44, `TONIGHT IN ${city.name.toUpperCase()}`, textStyle('h1', { fontSize: '30px', color: PALETTE_HEX.gold })).setOrigin(0.5));
@@ -1179,6 +1283,15 @@ export class RhythmScene extends Phaser.Scene {
     if (this.night.line) {
       const t = this.add.text(W / 2, y, this.night.line, textStyle('small', { fontSize: '17px', color: PALETTE_HEX.gold, align: 'center', wordWrap: { width: W - 140 } })).setOrigin(0.5, 0);
       c.add(t); y += t.height + 22;
+    }
+    if (pieces.length) {
+      c.add(this.add.text(W / 2, y, 'FROM YOUR DAY', textStyle('small', { fontSize: '16px', fontStyle: '700', color: PALETTE_HEX.gold })).setOrigin(0.5, 0));
+      y += 34;
+      for (const p of pieces) {
+        c.add(this.add.text(W / 2, y, `+ ${pieceLine(p)}`, textStyle('small', { fontSize: '17px', color: PALETTE_HEX.cream, align: 'center' })).setOrigin(0.5, 0).setName('trayLine'));
+        y += 30;
+      }
+      y += 18;
     }
     c.add(this.add.text(W / 2, y, 'ON STAGE WITH YOU', textStyle('small', { fontSize: '16px', fontStyle: '700', color: PALETTE_HEX.gold })).setOrigin(0.5, 0));
     y += 40;
@@ -1205,7 +1318,7 @@ export class RhythmScene extends Phaser.Scene {
     let done = false;
     const go = () => { if (done) return; done = true; timer.remove(); c.destroy(); start(); };
     c.add(createButton(this, W / 2 - 150, top + h - 130, 300, 76, 'Play', go, { fillColor: 0x3e7c7b, fontSize: '24px' }));
-    announce(`Tonight's goal: ${this.goal.text}. ${rows.filter((r) => r.active).map((r) => r.line).join('. ')}`);
+    announce(`Tonight's goal: ${this.goal.text}. ${[...pieces.map(pieceLine), ...rows.filter((r) => r.active).map((r) => r.line)].join('. ')}`);
     const total = TONIGHT_CARD_MS;
     let waited = 0;
     let last = this.time.now;
@@ -1268,6 +1381,54 @@ export class RhythmScene extends Phaser.Scene {
   /** The lanes take the light of the song's section (src/game/showcraft.ts stageSection): dim for
    *  the intro, clear for the verses, warm for the outro. Lights only: no camera moves, nothing over
    *  the hit line, and under reduced motion the colour simply switches. */
+  /** On every beat the hit line swells, the fans bob and the city's light breathes over the
+   *  lanes, hardest on the first beat of the bar. Off under reduced motion and on a device that
+   *  already dropped its moving lights; the wash is also off under no-flash. */
+  private pulseStage(t: number): void {
+    const a11y = State.data.accessibility;
+    const allowed = pulseAllowed({ lite: this.stageIsLite, reducedMotion: a11y.reducedMotion }) && !this.countInStartedAt;
+    const { k, accent } = allowed ? beatPulse(t, this.bpm) : { k: 0, accent: false };
+    this.hitLine?.setScale(1, 1 + k * (accent ? 0.5 : 0.25));
+    if (this.hitLine) this.hitLine.y = HIT_LINE_Y - 14 - k * (accent ? 3.5 : 1.75);
+    this.beatWash?.setAlpha(a11y.noFlash ? 0 : k * (accent ? 0.07 : 0.035));
+    for (const fig of this.crowdFigures) {
+      const rest = fig.getData('restY') as number | undefined;
+      if (rest === undefined || this.tweens.isTweening(fig)) continue;
+      fig.y = rest - k * (accent ? 6 : 3);
+    }
+  }
+
+  /** Today's minigames pay off 40% of the way through the song: the crowd cheers, by name. */
+  private maybeTrayMoment(t: number): void {
+    if (this.trayMomentDone || !this.ctx) return;
+    const span = this.noteSpan.last - this.noteSpan.first;
+    if (span <= 0 || t < this.noteSpan.first + span * 0.4) return;
+    this.trayMomentDone = true;
+    this.crowd = Phaser.Math.Clamp(this.crowd + this.tray.momentCrowd * this.tray.moments.length, 0, 100);
+    this.progress.crowdPeak = Math.max(this.progress.crowdPeak, this.crowd);
+    this.updateCrowdFigures();
+    const text = `${this.tray.moments.join('\n')}\nThe crowd cheers!`;
+    announce(text.replace(/\n/g, '. '));
+    const msg = this.add.text(W / 2, HIT_LINE_Y - 260, text, textStyle('h2', {
+      fontSize: '22px', color: PALETTE_HEX.gold, align: 'center', stroke: '#13152f', strokeThickness: 5, wordWrap: { width: W - 160 },
+    })).setOrigin(0.5).setDepth(95).setName('trayMoment');
+    if (State.data.accessibility.reducedMotion) { this.time.delayedCall(2200, () => msg.destroy()); return; }
+    msg.setScale(0.7).setAlpha(0);
+    this.tweens.add({ targets: msg, scale: 1, alpha: 1, duration: 240, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: msg, alpha: 0, y: msg.y - 30, delay: 1900, duration: 500, onComplete: () => msg.destroy() });
+  }
+
+  /** The song's one signature moment (game/stage.ts SIGNATURE_MOMENTS), once, behind the notes. */
+  private maybeSignature(t: number): void {
+    if (this.signatureDone || this.stageIsLite || !this.ctx) return;
+    const sig = signatureFor(this.ctx.songId);
+    if (!sig) { this.signatureDone = true; return; }
+    const span = this.noteSpan.last - this.noteSpan.first;
+    if (span <= 0 || t < this.noteSpan.first + span * sig.atRatio) return;
+    this.signatureDone = true;
+    spawnSignature(this, sig.kind, sig.colors, { left: LANE_X_START, right: LANE_X_START + LANE_W * 4, top: SPAWN_Y, bottom: HIT_LINE_Y - 60 });
+  }
+
   private updateSection(t: number): void {
     if (!this.sectionWash) return;
     const span = this.noteSpan.last - this.noteSpan.first;
@@ -1298,8 +1459,8 @@ export class RhythmScene extends Phaser.Scene {
     this.tweens.add({ targets: t, alpha: 0, y: t.y - 30, duration: 900, onComplete: () => t.destroy() });
   }
 
-  private showShieldText(lane: number): void {
-    const t = this.add.text(this.laneCenterX(lane), HIT_LINE_Y - 140, 'Jun covers it', textStyle('small', { fontSize: '15px', color: PALETTE_HEX.gold })).setOrigin(0.5).setDepth(90);
+  private showShieldText(lane: number, line: string): void {
+    const t = this.add.text(this.laneCenterX(lane), HIT_LINE_Y - 140, line, textStyle('small', { fontSize: '15px', color: PALETTE_HEX.gold })).setOrigin(0.5).setDepth(90);
     this.tweens.add({ targets: t, alpha: 0, y: t.y - 30, duration: 700, onComplete: () => t.destroy() });
   }
 }

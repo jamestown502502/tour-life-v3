@@ -15,7 +15,7 @@ rendering defect.
 |---|---|---|---|---|---|
 | berlin | location picker | locations[powerplant].name | A converted power-plant venue mid-sou... | 290x70 @ 16px | ✅ |
 | berlin | location picker | locations[records].name | An all-night record shop stacked to t... | 290x70 @ 16px | ✅ |
-| berlin | location picker | locations[biergarten].name | A graffiti-covered courtyard beer garden | 290x70 @ 16px | ✅ |
+| berlin | location picker | locations[courtyard].name | A graffiti-covered courtyard café | 290x70 @ 16px | ✅ |
 | berlin | location picker | locations[tower].name | The base of the TV tower, glowing red | 290x70 @ 16px | ✅ |
 | berlin | location picker | locations[doner].name | A 24-hour döner counter three blocks ... | 290x70 @ 16px | ✅ |
 | berlin | location picker | locations[wall_gallery].name | A stretch of the old wall, repainted ... | 290x70 @ 16px | ✅ |
@@ -25,13 +25,13 @@ rendering defect.
 | berlin | preshow choice | preShowChoices[book_modular].label | Book the modular rig ($60) | 600x66 @ 18px | ✅ |
 | berlin | dialogue node "ber_arrival" | choices[view].label | Watch the light hit the tower | 660x62 @ 22px | ✅ |
 | berlin | dialogue node "ber_arrival" | choices[gear].label | Get the gear off before the meter runs | 660x62 @ 22px | ✅ |
-| berlin | dialogue node "ber_arrival" | choices[phillip].label | Check on Phillip, who's gone unusually q... | 660x62 @ 22px | ✅ |
+| berlin | dialogue node "ber_arrival" | choices[phillip].label | Check on Phillip, who's gone unusuall... | 660x62 @ 22px | ✅ |
 | berlin | dialogue node "ber_loc_powerplant" | choices[watch].label | Watch the other band's soundcheck | 660x62 @ 22px | ✅ |
 | berlin | dialogue node "ber_loc_powerplant" | choices[help].label | Offer to help carry cases | 660x62 @ 22px | ✅ |
 | berlin | dialogue node "ber_loc_records" | choices[dig].label | Dig for something you can't identify | 660x62 @ 22px | ✅ |
 | berlin | dialogue node "ber_loc_records" | choices[ask].label | Ask the owner for a recommendation | 660x62 @ 22px | ✅ |
-| berlin | dialogue node "ber_loc_biergarten" | choices[toast].label | Toast to nothing in particular | 660x62 @ 22px | ✅ |
-| berlin | dialogue node "ber_loc_biergarten" | choices[quiet].label | Find the quietest corner and just bre... | 660x62 @ 22px | ✅ |
+| berlin | dialogue node "ber_loc_courtyard" | choices[singalong].label | Join the long table's sing-along | 660x62 @ 22px | ✅ |
+| berlin | dialogue node "ber_loc_courtyard" | choices[quiet].label | Find the quietest corner and just bre... | 660x62 @ 22px | ✅ |
 | berlin | dialogue node "ber_loc_tower" | choices[climb].label | See how far up the stairs go before t... | 660x62 @ 22px | ✅ |
 | berlin | dialogue node "ber_loc_tower" | choices[rowan].label | Rowan's already sitting against the b... | 660x62 @ 22px | ✅ |
 | berlin | dialogue node "ber_loc_doner" | choices[order].label | Order the thing everyone else is orde... | 660x62 @ 22px | ✅ |
@@ -70,7 +70,7 @@ rendering defect.
 | lisbon | dialogue node "lis_arrival" | choices[gear].label | Get the gear off the train | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_arrival" | choices[mira].label | Check on Mira | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_loc_fado" | choices[listen].label | Listen quietly | 660x62 @ 22px | ✅ |
-| lisbon | dialogue node "lis_loc_fado" | choices[buy_round].label | Buy the house a round | 660x62 @ 22px | ✅ |
+| lisbon | dialogue node "lis_loc_fado" | choices[buy_pastries].label | Buy the room a tray of custard tarts | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_loc_records" | choices[dig].label | Dig through crates with Jun | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_loc_records" | choices[wander].label | Wander off alone | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_loc_miradouro" | choices[breathe].label | Sit and breathe | 660x62 @ 22px | ✅ |
@@ -94,7 +94,7 @@ rendering defect.
 | lisbon | dialogue node "lis_rel_mira_letter" | choices[define_it].label | Maybe 'made it' just means still here | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_rel_mira_letter" | choices[dont_answer].label | Don't answer yet. Sit with the questi... | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_rel_phillip_why" | choices[how_going].label | How's it going so far, honestly? | 660x62 @ 22px | ✅ |
-| lisbon | dialogue node "lis_rel_phillip_why" | choices[watch_for_it].label | I'll watch for it, if you want me to | 660x62 @ 22px | ✅ |
+| lisbon | dialogue node "lis_rel_phillip_why" | choices[watch_for_it].label | I'll tell you if you look run down | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_rel_jun_why" | choices[worth_it].label | Was it worth it, though — really? | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_rel_jun_why" | choices[no_regrets].label | You clearly don't regret it. That's t... | 660x62 @ 22px | ✅ |
 | lisbon | dialogue node "lis_aftershow" | choices[celebrate].label | Celebrate with the crowd | 660x62 @ 22px | ✅ |
@@ -165,7 +165,7 @@ rendering defect.
 | tokyo | location picker | locations[late_night_ramen].name | A steam-fogged ramen counter | 290x70 @ 16px | ✅ |
 | tokyo | location picker | locations[shrine_garden].name | A shrine garden off the main street | 290x70 @ 16px | ✅ |
 | tokyo | location picker | locations[karaoke_box].name | A tiny karaoke box | 290x70 @ 16px | ✅ |
-| tokyo | location picker | locations[pachinko_parlor].name | A rain-slicked pachinko parlor | 290x70 @ 16px | ✅ |
+| tokyo | location picker | locations[taiko_arcade].name | A rain-slicked taiko drum arcade | 290x70 @ 16px | ✅ |
 | tokyo | location picker | locations[vending_alley].name | An alley lined with vending machines | 290x70 @ 16px | ✅ |
 | tokyo | preshow choice | preShowChoices[precision_set].label | Play it tight and precise | 600x66 @ 18px | ✅ |
 | tokyo | preshow choice | preShowChoices[improvised_night].label | Let it breathe and improvise | 600x66 @ 18px | ✅ |
@@ -176,15 +176,15 @@ rendering defect.
 | tokyo | dialogue node "tok_arrival" | choices[rowan].label | Check on Rowan, who's gone quiet | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_loc_arcade" | choices[accept].label | Accept the challenge | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_loc_arcade" | choices[watch].label | Just watch the pros play | 660x62 @ 22px | ✅ |
-| tokyo | dialogue node "tok_loc_ramen" | choices[toast].label | Toast to the tour, loudly | 660x62 @ 22px | ✅ |
+| tokyo | dialogue node "tok_loc_ramen" | choices[thank_owner].label | Thank the owner loudly, in terrible J... | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_loc_ramen" | choices[quiet].label | Eat in comfortable silence | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_loc_shrine" | choices[ritual].label | Follow the ritual, unsure but sincere | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_loc_shrine" | choices[sit].label | Just sit with the quiet | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_loc_karaoke" | choices[sing].label | Pick something at random and commit | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_loc_karaoke" | choices[dj].label | Let Jun DJ the whole session | 660x62 @ 22px | ✅ |
-| tokyo | dialogue node "tok_loc_pachinko" | choices[try_luck].label | Feed a machine a few coins | 660x62 @ 22px | ✅ |
-| tokyo | dialogue node "tok_loc_pachinko" | choices[watch_gran].label | Just watch the grandmother work | 660x62 @ 22px | ✅ |
-| tokyo | dialogue node "tok_loc_vending" | choices[mystery_can].label | Buy the unlabeled bottle, no questions | 660x62 @ 22px | ✅ |
+| tokyo | dialogue node "tok_loc_taiko" | choices[try_drums].label | Grab the sticks and play a round | 660x62 @ 22px | ✅ |
+| tokyo | dialogue node "tok_loc_taiko" | choices[watch_gran].label | Just watch the grandmother work | 660x62 @ 22px | ✅ |
+| tokyo | dialogue node "tok_loc_vending" | choices[mystery_can].label | Buy the mystery soda, no questions | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_loc_vending" | choices[hot_coffee].label | Get a hot can and just stand there | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_rel_rowan" | choices[promise].label | Promise tonight's different | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_rel_rowan" | choices[listen].label | Just listen, don't fix it | 660x62 @ 22px | ✅ |
@@ -202,7 +202,7 @@ rendering defect.
 | tokyo | dialogue node "tok_rel_rowan_why" | choices[that_sucks].label | That's a genuinely terrible way to fi... | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_rel_rowan_letter" | choices[thats_huge].label | That's huge. Let yourself feel that. | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_rel_rowan_letter" | choices[took_him_long].label | Took him fifteen years. That's allowe... | 660x62 @ 22px | ✅ |
-| tokyo | dialogue node "tok_aftershow" | choices[afterparty].label | Say yes to the afterparty | 660x62 @ 22px | ✅ |
+| tokyo | dialogue node "tok_aftershow" | choices[afterparty].label | Say yes to the late-night ramen run | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_aftershow" | choices[wind_down].label | Wind down quietly with the band | 660x62 @ 22px | ✅ |
-| tokyo | dialogue node "tok_aftershow_extra_time" | choices[afterparty2].label | Say yes to the afterparty | 660x62 @ 22px | ✅ |
+| tokyo | dialogue node "tok_aftershow_extra_time" | choices[afterparty2].label | Say yes to the late-night ramen run | 660x62 @ 22px | ✅ |
 | tokyo | dialogue node "tok_aftershow_extra_time" | choices[wind_down2].label | Wind down quietly with the band | 660x62 @ 22px | ✅ |

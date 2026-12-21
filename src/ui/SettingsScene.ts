@@ -3,7 +3,8 @@ import { W } from '../const';
 import { createButton, getButtonText } from './Button';
 import { State, type RhythmMode } from '../core/state';
 import { audio } from '../core/audio';
-import { saveRun } from '../core/save';
+import { saveProfile, saveRun } from '../core/save';
+import { settingsSaveTarget } from '../game/resume';
 import { goTo } from './transition';
 import { textStyle } from './textStyles';
 import { markSettingsOpened } from '../core/onboarding';
@@ -91,7 +92,7 @@ export class SettingsScene extends Phaser.Scene {
       const text = () => `${label}: ${State.data.accessibility[key] ? 'On' : 'Off'}`;
       const btn = createButton(this, W / 2 - 300 + col * 310, 130 + row * GRID_INCREMENT, 290, GRID_ROW_H, text(), () => {
         State.data.accessibility[key] = !State.data.accessibility[key];
-        saveRun(State.data);
+        saveSettings();
         getButtonText(btn)?.setText(text());
       }, { fontSize: '15px', fillColor: State.data.accessibility[key] ? 0x3e7c7b : 0x8a8a8a });
     });
@@ -108,7 +109,7 @@ export class SettingsScene extends Phaser.Scene {
       const text = () => `${d.label}: ${State.data.accessibility[d.key] ? 'On' : 'Off'}`;
       const btn = createButton(this, d.x, y - (ROW_H / 2 - 8), 158, ROW_H, text(), () => {
         State.data.accessibility[d.key] = !State.data.accessibility[d.key];
-        saveRun(State.data);
+        saveSettings();
         getButtonText(btn)?.setText(text());
       }, { fontSize: '15px', fillColor: State.data.accessibility[d.key] ? 0x3e7c7b : 0x8a8a8a });
     }
@@ -119,7 +120,7 @@ export class SettingsScene extends Phaser.Scene {
     const modeBtn = createButton(this, W - 230, y - (ROW_H / 2 - 8), 170, ROW_H, modeLabel(), () => {
       const idx = RHYTHM_MODES.indexOf(State.data.accessibility.rhythmMode);
       State.data.accessibility.rhythmMode = RHYTHM_MODES[(idx + 1) % RHYTHM_MODES.length];
-      saveRun(State.data);
+      saveSettings();
       getButtonText(modeBtn)?.setText(modeLabel());
     }, { fontSize: '16px' });
     y += ROW_INCREMENT;
@@ -128,7 +129,7 @@ export class SettingsScene extends Phaser.Scene {
     const syncValue = this.add.text(180, y, `${State.data.accessibility.audioOffsetMs}ms`, textStyle('small', { fontSize: '15px' }));
     const setOffset = (ms: number) => {
       State.data.accessibility.audioOffsetMs = Phaser.Math.Clamp(ms, AUDIO_OFFSET_MIN, AUDIO_OFFSET_MAX);
-      saveRun(State.data);
+      saveSettings();
       syncValue.setText(`${State.data.accessibility.audioOffsetMs}ms`);
     };
     createButton(this, 300, y - (ROW_H / 2 - 8), 70, ROW_H, '-5', () => setOffset(State.data.accessibility.audioOffsetMs - 5), { fontSize: '16px' });
@@ -166,7 +167,9 @@ export class SettingsScene extends Phaser.Scene {
     if (inGame) {
       createButton(this, W / 2 + 20, y + 12, 230, 60, 'Home (tour saved)', () => {
         audio.holdAll(false);
-        saveRun(State.data); // Continue on the home screen picks up exactly here
+        // Continue on the home screen picks up exactly here. An encore started from the title
+        // screen holds no tour, and must not save its blank state over the real one.
+        if (settingsSaveTarget(State.data) === 'run') saveRun(State.data);
         this.scene.stop(this.returnTo);
         audio.stopMusic();
         goTo(this, 'Title');
@@ -188,7 +191,7 @@ export class SettingsScene extends Phaser.Scene {
     const next = Phaser.Math.Clamp(State.data.accessibility.volumes[key] + delta, 0, 1);
     State.data.accessibility.volumes[key] = next;
     audio.setVolume(key, next);
-    saveRun(State.data);
+    saveSettings();
     label.setText(`${Math.round(next * 100)}%`);
   }
 
@@ -268,4 +271,10 @@ export class SettingsScene extends Phaser.Scene {
       }
     });
   }
+}
+
+/** A setting changed: the run when a tour is under way, the profile otherwise (game/resume.ts). */
+function saveSettings(): void {
+  if (settingsSaveTarget(State.data) === 'run') saveRun(State.data);
+  else saveProfile(State.data);
 }

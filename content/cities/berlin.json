@@ -11,37 +11,37 @@
   "locations": [
     {
       "id": "powerplant",
-      "name": "A converted power-plant venue mid-soundcheck",
+      "name": "A converted power-plant venue mid-soundcheck", "crowd": "The power-plant crew",
       "sound": "generator_hum",
       "sceneId": "ber_loc_powerplant"
     },
     {
       "id": "records",
-      "name": "An all-night record shop stacked to the ceiling",
+      "name": "An all-night record shop stacked to the ceiling", "crowd": "The record-shop night owls",
       "sound": "vinyl_static",
       "sceneId": "ber_loc_records"
     },
     {
       "id": "courtyard",
-      "name": "A graffiti-covered courtyard café",
+      "name": "A graffiti-covered courtyard café", "crowd": "The courtyard café crowd",
       "sound": "cups_and_chatter",
       "sceneId": "ber_loc_courtyard"
     },
     {
       "id": "tower",
-      "name": "The base of the TV tower, glowing red",
+      "name": "The base of the TV tower, glowing red", "crowd": "People from the TV tower",
       "sound": "wind_at_height",
       "sceneId": "ber_loc_tower"
     },
     {
       "id": "doner",
-      "name": "A 24-hour döner counter three blocks from the venue",
+      "name": "A 24-hour döner counter three blocks from the venue", "crowd": "The döner counter regulars",
       "sound": "grill_sizzle",
       "sceneId": "ber_loc_doner"
     },
     {
       "id": "wall_gallery",
-      "name": "A stretch of the old wall, repainted a hundred times",
+      "name": "A stretch of the old wall, repainted a hundred times", "crowd": "The painters at the wall",
       "sound": "spray_can_echo",
       "sceneId": "ber_loc_wall"
     }

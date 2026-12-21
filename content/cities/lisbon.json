@@ -11,37 +11,37 @@
   "locations": [
     {
       "id": "fado_house",
-      "name": "A small fado house",
+      "name": "A small fado house", "crowd": "The fado house regulars",
       "sound": "acoustic_guitar",
       "sceneId": "lis_loc_fado"
     },
     {
       "id": "record_shop",
-      "name": "A dusty record shop",
+      "name": "A dusty record shop", "crowd": "The record-shop diggers",
       "sound": "vinyl_crackle",
       "sceneId": "lis_loc_records"
     },
     {
       "id": "miradouro",
-      "name": "The rooftop miradouro",
+      "name": "The rooftop miradouro", "crowd": "The miradouro crowd",
       "sound": "wind_and_trams",
       "sceneId": "lis_loc_miradouro"
     },
     {
       "id": "night_market",
-      "name": "The night market",
+      "name": "The night market", "crowd": "The night market vendors",
       "sound": "crowd_and_bells",
       "sceneId": "lis_loc_market"
     },
     {
       "id": "riverside_docks",
-      "name": "The riverside docks at dusk",
+      "name": "The riverside docks at dusk", "crowd": "The dockside crowd",
       "sound": "water_lapping",
       "sceneId": "lis_loc_docks"
     },
     {
       "id": "azulejo_workshop",
-      "name": "A tile painter's workshop, past closing",
+      "name": "A tile painter's workshop, past closing", "crowd": "The tile painters",
       "sound": "brush_on_ceramic",
       "sceneId": "lis_loc_azulejo"
     }
