@@ -3,10 +3,11 @@ import {
   H, PALETTE, PALETTE_HEX, W, RHYTHM_LEAD_MS, RHYTHM_HIT_LINE_Y, RHYTHM_SPAWN_Y, RHYTHM_LANE_W, RHYTHM_LANE_X_START,
   PRACTICE_PASS_WATCHDOG_MS,
 } from '../const';
-import { ensureCueIcon, ensureCrowdFigure, ensureHitLineGlow, ensureHoldRail, ensureLaneTextures, ensureRhythmStageBackdrop, BANDMATE_BASE } from '../art/sprites';
+import { ensureCueIcon, ensureCrowdFigure, ensureHitLineGlow, ensureHoldRibbon, ensureLaneTextures, ensureNoteGems, ensureRhythmStageBackdrop, BANDMATE_BASE } from '../art/sprites';
 import { addCoverBackground } from '../art/background';
-import { spawnPerfectSpark, comboPop, hitstop, shake, spawnRingPulse, spawnConfetti } from '../art/effects';
-import { laneMate, noteTint, mateMoodFor, glowAlpha, backRowFilled, lightRigFor, stageLite, LANE_KEYS, MATE_REST_MOOD, timingHint } from '../game/stage';
+import { spawnPerfectSpark, comboPop, hitstop, shake, spawnRingPulse, spawnConfetti, spawnShards, spawnSignature } from '../art/effects';
+import { laneMate, noteTint, mateMoodFor, glowAlpha, backRowFilled, lightRigFor, stageLite, LANE_KEYS, MATE_REST_MOOD, timingHint,
+  noteShapeFor, beatPulse, pulseAllowed, signatureFor, type NoteShape } from '../game/stage';
 import { goTo, fadeIn } from './transition';
 import { createButton } from './Button';
 import { State } from '../core/state';
@@ -129,6 +130,12 @@ export class RhythmScene extends Phaser.Scene {
   /** Set when the Setlist started this song (game/encore.ts): replayed outside the tour, so it
    *  touches no stats, flags or city memory, only the profile's Setlist records. */
   private encore: EncoreRun | null = null;
+  /** Notes With Character (2026-12-20): the instrument-shaped note faces, the hit line and a
+   *  wash that pulse on the beat, and whether this song's signature moment has played. */
+  private gems: Record<NoteShape, string> | null = null;
+  private hitLine: Phaser.GameObjects.Image | null = null;
+  private beatWash: Phaser.GameObjects.Rectangle | null = null;
+  private signatureDone = false;
   /** Lanes currently pressed (finger or key). QA #3: press-and-hold that started a little early
    *  used to do nothing at all — attemptHit only fires on the down edge, so a held finger never
    *  met the hold note. update() now arms the hold the moment the note enters the window. */
@@ -239,6 +246,10 @@ export class RhythmScene extends Phaser.Scene {
     this.sectionWash = null;
     this.section = '';
     this.chartPrepared = false;
+    this.gems = null;
+    this.hitLine = null;
+    this.beatWash = null;
+    this.signatureDone = false;
     this.progress = { bestStreak: 0, holdsDropped: 0, cuesTaken: 0, cuesTotal: 0, misses: 0, crowdPeak: 0, holdsTotal: 0 };
   }
 
@@ -289,7 +300,10 @@ export class RhythmScene extends Phaser.Scene {
       this.laneFlashes.push(flash);
     }
     const hitLineKey = ensureHitLineGlow(this, LANE_W * song.lanes);
-    this.add.image(LANE_X_START, HIT_LINE_Y - 14, hitLineKey).setOrigin(0, 0).setDepth(6);
+    this.hitLine = this.add.image(LANE_X_START, HIT_LINE_Y - 14, hitLineKey).setOrigin(0, 0).setDepth(6);
+    // The stage breathes on the beat: a faint wash of the city's light over the lanes (pulseStage).
+    this.beatWash = this.add.rectangle(LANE_X_START, 0, LANE_W * song.lanes, HIT_LINE_Y - 30, lightRigFor(city.id).colors[0], 1)
+      .setOrigin(0, 0).setAlpha(0).setDepth(2).setBlendMode(Phaser.BlendModes.ADD).setName('beatWash');
     this.buildStage(city.id, song.lanes);
 
     this.scoreText = this.add.text(24, 24, 'Score: 0', textStyle('h2', { fontSize: '22px', color: PALETTE_HEX.cream })).setDepth(50);
@@ -331,6 +345,7 @@ export class RhythmScene extends Phaser.Scene {
       const key = this.hasRealCrowd ? `crowd_${this.cityId}_m${i + 1}_bad` : ensureCrowdFigure(this, false);
       const fig = this.add.image(x, crowdY, key).setOrigin(0.5, 1).setDepth(50);
       if (this.hasRealCrowd) fig.setDisplaySize(78, 109); else fig.setDisplaySize(36, 48);
+      fig.setData('restY', crowdY);   // where the beat bob returns to (pulseStage)
       this.crowdFigures.push(fig);
       if (this.hasRealCrowd && names) {
         this.add.text(x, crowdY + 14, names[i], textStyle('small', {
@@ -594,7 +609,9 @@ export class RhythmScene extends Phaser.Scene {
 
     // TAP lands on beat 4.
     at(4 - leadBeats, () => {
-      const tapNote = this.add.image(this.laneCenterX(0), SPAWN_Y, tex.noteTap).setDepth(60);
+      // the same note the song will send down lane 0 (Mira's mic), so the demo shows the real thing
+      const tapNote = this.add.image(this.laneCenterX(0), SPAWN_Y, ensureNoteGems(this, LANE_W)[noteShapeFor(0)]).setDepth(60)
+        .setTint(noteTint(BANDMATE_BASE[laneMate(0)]));
       this.tweens.add({
         targets: tapNote, y: HIT_LINE_Y, duration: this.leadMs, ease: 'Linear',
         onComplete: () => {
@@ -608,8 +625,9 @@ export class RhythmScene extends Phaser.Scene {
     // HOLD lands on beat 8.
     at(8 - leadBeats, () => {
       label.setText('Hold notes: press and hold until they end.');
-      const railKey = ensureHoldRail(this, 220, HOLD_RAIL_W);
-      const rail = this.add.image(this.laneCenterX(2), SPAWN_Y, railKey).setOrigin(0.5, 1).setDepth(60);
+      const railKey = ensureHoldRibbon(this, 220, HOLD_RAIL_W);
+      const rail = this.add.image(this.laneCenterX(2), SPAWN_Y, railKey).setOrigin(0.5, 1).setDepth(60)
+        .setTint(noteTint(BANDMATE_BASE[laneMate(2)]));
       this.tweens.add({
         targets: rail, y: HIT_LINE_Y, duration: this.leadMs, ease: 'Linear',
         onComplete: () => { this.flashLane(2, 'good'); rail.destroy(); },
@@ -682,12 +700,14 @@ export class RhythmScene extends Phaser.Scene {
       if (ns.note.type === 'hold') {
         if (!ns.sprite) {
           const railHeight = (ns.note.dur ?? 0.2) * 1000 * this.pxPerMs;
-          ns.sprite = this.add.image(lane, y, ensureHoldRail(this, railHeight, HOLD_RAIL_W)).setOrigin(0.5, 1).setDepth(10);
+          ns.sprite = this.add.image(lane, y, ensureHoldRibbon(this, railHeight, HOLD_RAIL_W)).setOrigin(0.5, 1).setDepth(10)
+            .setTint(noteTint(BANDMATE_BASE[laneMate(ns.note.l)]));
           this.maybeShowHoldHint(lane);
         } else ns.sprite.setPosition(lane, y);
       } else {
         if (!ns.sprite) {
-          ns.sprite = this.add.image(lane, y, ns.note.type === 'tap' ? tex.noteTap : tex.noteChoice).setDepth(10);
+          const gems = this.gems ?? (this.gems = ensureNoteGems(this, LANE_W));
+          ns.sprite = this.add.image(lane, y, ns.note.type === 'tap' ? gems[noteShapeFor(ns.note.l)] : tex.noteChoice).setDepth(10);
           if (ns.note.type === 'tap') ns.sprite.setTint(noteTint(BANDMATE_BASE[laneMate(ns.note.l)]));
         }
         else ns.sprite.setPosition(lane, y);
@@ -714,6 +734,8 @@ export class RhythmScene extends Phaser.Scene {
     }
 
     this.updateSection(t);
+    this.pulseStage(t);
+    this.maybeSignature(t);
     // A device that cannot keep up loses the moving lights, never the notes or the band.
     if (!this.stageIsLite && stageLite(this.game.loop.actualFps, t)) {
       this.stageIsLite = true;
@@ -990,10 +1012,12 @@ export class RhythmScene extends Phaser.Scene {
       this.vibrate(15);
       spawnPerfectSpark(this, hitX, HIT_LINE_Y);
       spawnRingPulse(this, hitX, HIT_LINE_Y, PALETTE.gold);
+      spawnShards(this, hitX, HIT_LINE_Y, noteTint(BANDMATE_BASE[laneMate(lane)]), true);
       hitstop(this, 30);
     } else if (judgement === 'good') {
       this.playHitSfx('good');
       spawnRingPulse(this, hitX, HIT_LINE_Y, PALETTE.cream);
+      spawnShards(this, hitX, HIT_LINE_Y, noteTint(BANDMATE_BASE[laneMate(lane)]), false);
     } else if (judgement === 'ok') {
       this.playHitSfx('ok');
     } else {
@@ -1324,6 +1348,34 @@ export class RhythmScene extends Phaser.Scene {
   /** The lanes take the light of the song's section (src/game/showcraft.ts stageSection): dim for
    *  the intro, clear for the verses, warm for the outro. Lights only: no camera moves, nothing over
    *  the hit line, and under reduced motion the colour simply switches. */
+  /** On every beat the hit line swells, the fans bob and the city's light breathes over the
+   *  lanes, hardest on the first beat of the bar. Off under reduced motion and on a device that
+   *  already dropped its moving lights; the wash is also off under no-flash. */
+  private pulseStage(t: number): void {
+    const a11y = State.data.accessibility;
+    const allowed = pulseAllowed({ lite: this.stageIsLite, reducedMotion: a11y.reducedMotion }) && !this.countInStartedAt;
+    const { k, accent } = allowed ? beatPulse(t, this.bpm) : { k: 0, accent: false };
+    this.hitLine?.setScale(1, 1 + k * (accent ? 0.5 : 0.25));
+    if (this.hitLine) this.hitLine.y = HIT_LINE_Y - 14 - k * (accent ? 3.5 : 1.75);
+    this.beatWash?.setAlpha(a11y.noFlash ? 0 : k * (accent ? 0.07 : 0.035));
+    for (const fig of this.crowdFigures) {
+      const rest = fig.getData('restY') as number | undefined;
+      if (rest === undefined || this.tweens.isTweening(fig)) continue;
+      fig.y = rest - k * (accent ? 6 : 3);
+    }
+  }
+
+  /** The song's one signature moment (game/stage.ts SIGNATURE_MOMENTS), once, behind the notes. */
+  private maybeSignature(t: number): void {
+    if (this.signatureDone || this.stageIsLite || !this.ctx) return;
+    const sig = signatureFor(this.ctx.songId);
+    if (!sig) { this.signatureDone = true; return; }
+    const span = this.noteSpan.last - this.noteSpan.first;
+    if (span <= 0 || t < this.noteSpan.first + span * sig.atRatio) return;
+    this.signatureDone = true;
+    spawnSignature(this, sig.kind, sig.colors, { left: LANE_X_START, right: LANE_X_START + LANE_W * 4, top: SPAWN_Y, bottom: HIT_LINE_Y - 60 });
+  }
+
   private updateSection(t: number): void {
     if (!this.sectionWash) return;
     const span = this.noteSpan.last - this.noteSpan.first;
