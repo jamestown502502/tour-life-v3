@@ -45,12 +45,22 @@ test.describe('Tonight tray', () => {
     test.setTimeout(60000);
     const errors = collectConsoleErrors(page);
     await startOnly(page, 'City', { cityId: 'lisbon', phase: 'locations' });
+    // The toast lives under 3 s; a slow runner can take longer than that between the walk ending
+    // and the next check, so the page notes the toast the moment it appears.
+    await page.evaluate(() => {
+      const w = window as any;
+      w.__toastSeen = null;
+      w.__toastWatch = setInterval(() => {
+        const t = w.__game.scene.getScene('City').children.getByName('tonightToast');
+        if (t) { w.__toastSeen = t.list.find((o: any) => o.type === 'Text')?.text ?? null; clearInterval(w.__toastWatch); }
+      }, 50);
+    });
     await clickButtonByLabel(page, 'City', 'A small fado house');
     await walkDialogueToSceneChange(page, 'City', 12);
     expect(await waitForCondition(page, () => ((window as any).__state.data.tonight?.pieces ?? []).length === 1, 5000)).toBe(true);
     const piece = await page.evaluate(() => (window as any).__state.data.tonight.pieces[0]);
     expect(piece).toEqual({ kind: 'fans', id: 'loc:fado_house', label: 'The fado house regulars' });
-    expect(await sceneTexts(page, 'City')).toContain('+ Tonight: The fado house regulars');
+    expect(await page.evaluate(() => (window as any).__toastSeen)).toBe('+ Tonight: The fado house regulars');
     expect(errors).toEqual([]);
   });
 
