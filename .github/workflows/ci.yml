@@ -40,7 +40,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ['iPhone 12', 'Pixel 7']
+        # The Pixel run passed 30 minutes on PR #40, so two machines share its tests.
+        include:
+          - { device: 'iPhone 12', shard: '1/1' }
+          - { device: 'Pixel 7', shard: '1/2' }
+          - { device: 'Pixel 7', shard: '2/2' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,7 +53,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.device == 'iPhone 12' && 'webkit' || 'chromium' }}
-      - run: npx playwright test --config=playwright.gate.config.ts --project="${{ matrix.device }}"
+      - run: npx playwright test --config=playwright.gate.config.ts --project="${{ matrix.device }}" --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
