@@ -118,7 +118,7 @@ export class ScrapbookScene extends Phaser.Scene {
       State.data.progress = { screen: 'title' };
       goTo(this, 'Title');
     }, { fillColor: 0x3e7c7b });
-    createButton(this, W / 2 - 150, 1074, 300, BH, `The garage: $${fundLeft(State.data.meta)}`, () => {
+    createButton(this, W / 2 - 150, 1128, 300, BH, `The garage: $${fundLeft(State.data.meta)}`, () => {
       saveRun(State.data);
       goTo(this, 'Garage', { back: { key: 'Scrapbook', data: { endingId: this.endingId, tags: this.tags } } });
     }, { fillColor: 0xd9a441, fontSize: '19px' });
