@@ -1,3 +1,4 @@
+import type { GearId } from '../game/fame';
 import type { BandmateId, StatDeltas, StatKey } from '../../content/schema';
 import { SAVE_SCHEMA_VERSION } from '../const';
 import type { EncoreRecord } from '../game/encore';
@@ -92,6 +93,12 @@ export interface MetaProgress {
   songsPlayed?: string[];
   /** Best Encore grade per song and chart (game/encore.ts). */
   encore?: EncoreRecord;
+  /** From Van to Main Stage (game/fame.ts, 2026-12-23). Absent on older profiles, which are credited
+   *  for the tours they finished. Fans and the bank only ever go up. */
+  fans?: number;
+  /** Everything ever banked from finished tours, before spending (fame.ts fundLeft). */
+  fundBanked?: number;
+  gear?: GearId[];
 }
 
 export type ScreenName =

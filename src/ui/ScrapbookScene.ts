@@ -9,6 +9,7 @@ import { addCoverBackground } from '../art/background';
 import { PALETTE, PALETTE_HEX, W } from '../const';
 import { ensureDialoguePanel, ensureScrapbookCard, ensureSceneBackdrop } from '../art/sprites';
 import { spawnConfetti, applyVignette } from '../art/effects';
+import { fundLeft } from '../game/fame';
 import { createButton } from './Button';
 import { wildcardFor, goalFor } from '../game/wildcard';
 import { goTo, fadeIn } from './transition';
@@ -117,6 +118,10 @@ export class ScrapbookScene extends Phaser.Scene {
       State.data.progress = { screen: 'title' };
       goTo(this, 'Title');
     }, { fillColor: 0x3e7c7b });
+    createButton(this, W / 2 - 150, 1074, 300, BH, `The garage: $${fundLeft(State.data.meta)}`, () => {
+      saveRun(State.data);
+      goTo(this, 'Garage', { back: { key: 'Scrapbook', data: { endingId: this.endingId, tags: this.tags } } });
+    }, { fillColor: 0xd9a441, fontSize: '19px' });
     // QA round 4 #6: the only way out was "Start a new tour", which reads as starting over. Home
     // goes back to the title and keeps this tour, so Continue returns here.
     createButton(this, 40, 24, 130, 52, 'Home', () => {

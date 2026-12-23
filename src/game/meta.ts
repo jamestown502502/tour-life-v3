@@ -1,5 +1,6 @@
 import type { MetaProgress, RunHistoryEntry } from '../core/state';
 import { mergeEncore } from './encore';
+import { mergeFame } from './fame';
 
 // Padded out past 2/4 entries: a pool that small exhausted after the 2nd-3rd completed run,
 // silently stopping the replay reward exactly when a player would notice most.
@@ -40,6 +41,6 @@ export function mergeMeta(current: MetaProgress, other: MetaProgress | undefined
   // The Setlist (game/encore.ts) keeps what either side has played and the better grades.
   const songsPlayed = [...new Set([...(current.songsPlayed ?? []), ...(other.songsPlayed ?? [])])];
   const encore = mergeEncore(current.encore, other.encore);
-  return { ...base, seenSceneIds: seen,
+  return { ...base, ...mergeFame(current, other), seenSceneIds: seen,
     ...(songsPlayed.length ? { songsPlayed } : {}), ...(Object.keys(encore).length ? { encore } : {}) };
 }

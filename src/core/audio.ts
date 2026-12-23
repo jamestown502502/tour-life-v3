@@ -365,8 +365,22 @@ class AudioSystem {
     };
   }
 
-  crowdSwell(durationSec = 0.8): void {
-    this.noiseBurst(durationSec, 0.2, 1400, this.sfxGain);
+  /** `loud` grows with the stage (game/fame.ts): a club cheers louder than a bar. */
+  crowdSwell(durationSec = 0.8, loud = 1): void {
+    this.noiseBurst(durationSec, 0.2 * loud, 1400, this.sfxGain);
+  }
+
+  /** Gear from the garage (game/fame.ts), a layer on top of the note sounds, never instead of them. */
+  playGear(name: 'thump' | 'snare' | 'bell'): void {
+    if (!this.ctx) return;
+    if (name === 'thump') return this.tone(95, 48, 0.14, 0.3, 'sine', this.sfxGain);
+    if (name === 'snare') return this.noiseBurst(0.07, 0.16, 2600, this.sfxGain);
+    this.tone(1568, 1568, 0.5, 0.07, 'sine', this.sfxGain);
+  }
+
+  /** The room singing one chord back, from the Theater up: a few soft voices around it. */
+  crowdSing(chord: number[]): void {
+    for (const f of chord) for (const detune of [0.994, 1.006]) this.playPitch(f * detune, 1.8, 0, 'triangle', 0.035);
   }
 
   /** Procedural ambience bed: a sustained chord-progression pad + a slow arpeggio picking

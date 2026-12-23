@@ -13,6 +13,7 @@ import { dailySeed, generateSeed } from '../core/rng';
 import { State } from '../core/state';
 import { loadRun, loadFromSlot, saveToSlot, loadProfile, SAVE_SLOTS, type SaveSlot } from '../core/save';
 import { mergeMeta } from '../game/meta';
+import { garageOpen, startEnergy } from '../game/fame';
 import { freshSeed } from '../game/freshness';
 import { SHARED_SEED_FLAG } from '../game/scenePool';
 import type { RunState } from '../core/state';
@@ -186,7 +187,10 @@ export class TitleScene extends Phaser.Scene {
     createButton(this, W / 2 + 5, btnY, 155, BTN_ROW, 'Setlist', () => goTo(this, 'Setlist'), { fillColor: 0xc4704f, fontSize: '18px' });
     btnY += BTN_GAP;
 
-    createButton(this, W / 2 - 160, btnY, 320, BTN_ROW, 'Saves', () => this.openSavesPicker(), { fillColor: 0x6b8a5a });
+    // The garage opens after the first finished tour and shares the Saves row from then on.
+    const garage = garageOpen(State.data.meta);
+    createButton(this, W / 2 - 160, btnY, garage ? 155 : 320, BTN_ROW, 'Saves', () => this.openSavesPicker(), { fillColor: 0x6b8a5a });
+    if (garage) createButton(this, W / 2 + 5, btnY, 155, BTN_ROW, 'Garage', () => goTo(this, 'Garage'), { fillColor: PALETTE.teal, fontSize: '18px' });
 
     // Small, non-primary — sits below the seed-entry UI, not competing with New Run/Continue.
     createButton(this, W / 2 - 120, 1090, 240, 54, 'How to Play', () => this.openHowToPlay(), { fillColor: 0x8a6fa3, fontSize: '18px' });
@@ -250,6 +254,7 @@ export class TitleScene extends Phaser.Scene {
 
   private startNewRun(seed: string, shared: boolean): void {
     State.newRun(seed);
+    State.applyStatDeltas({ energy: startEnergy(State.data.meta, shared) });
     if (shared) State.addFlag(SHARED_SEED_FLAG);
     goTo(this, 'BandCreator');
   }
