@@ -1294,7 +1294,9 @@ export class RhythmScene extends Phaser.Scene {
     this.updateGoalChip();
     if (this.goalShown || !this.goal || !goalMet(this.goal, this.progress, false)) return;
     this.goalShown = true;
-    stamp(this, W / 2, 330, 'GOAL!', PALETTE.teal, 34);
+    // A moment, not a sign: left up, it covered the band's name on the big stages. The chip keeps saying it.
+    const s = stamp(this, W / 2, 330, 'GOAL!', PALETTE.teal, 34);
+    this.time.delayedCall(2000, () => { this.tweens.killTweensOf(s); this.tweens.add({ targets: s, alpha: 0, duration: 300, onComplete: () => s.destroy() }); });
     audio.crowdSwell(0.5, this.cheer());
   }
 
