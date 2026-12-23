@@ -24,6 +24,8 @@ import {
 } from '../game/rhythm';
 import type { ChartCue, ChartNote, ChoiceCueType } from '../../content/schema';
 import { saveProfile, saveRun } from '../core/save';
+import { fansOf, hasGear, noteShow, stageFor, type StageTier } from '../game/fame';
+import { buildTierStage, thinTierStage, updateTierRows, type TierStage } from './stageTier';
 import { hardChart, hardUnlocked, noteSongPlayed, practiceSlice, recordEncore, type EncoreRun } from '../game/encore';
 import { recordShow } from '../game/memory';
 import { showBandFor } from '../game/social';
@@ -169,6 +171,9 @@ export class RhythmScene extends Phaser.Scene {
   // crowd, the glow on the hit line, the city's lights, and the key letters for keyboard players.
   private mateFaces: Phaser.GameObjects.Image[] = [];
   private backRow: Phaser.GameObjects.Image[] = [];
+  /** The stage this band's fans have earned (game/fame.ts), and what it adds around the show. */
+  private tier!: StageTier;
+  private tierStage: TierStage = { rows: [], lights: [] };
   private comboGlow: Phaser.GameObjects.Rectangle[] = [];
   private stageLights: Phaser.GameObjects.Container | null = null;
   private keyBadges: Phaser.GameObjects.Container | null = null;
@@ -237,6 +242,8 @@ export class RhythmScene extends Phaser.Scene {
     this.laneFlashes = [];
     this.mateFaces = [];
     this.backRow = [];
+    this.tier = stageFor(fansOf(State.data.meta));
+    this.tierStage = { rows: [], lights: [] };
     this.comboGlow = [];
     this.stageLights = null;
     this.keyBadges = null;
@@ -753,11 +760,13 @@ export class RhythmScene extends Phaser.Scene {
     if (!this.stageIsLite && stageLite(this.game.loop.actualFps, t)) {
       this.stageIsLite = true;
       if (this.stageLights) { this.tweens.killTweensOf(this.stageLights.list); this.stageLights.setVisible(false); }
+      thinTierStage(this.tierStage);
     }
     // The room goes up: a warm crowd reaching the outro gets its moment, once.
     if (!this.finaleDone && this.section === 'outro' && this.crowd >= 70) {
       this.finaleDone = true;
       if (!this.stageIsLite) spawnConfetti(this);
+      if (this.sings()) audio.crowdSing(this.singChord(t));
       announce('The whole room is with you.');
     }
     if (this.spotPlan && !this.spotDone) {
@@ -829,6 +838,7 @@ export class RhythmScene extends Phaser.Scene {
       }
     });
     this.stageLights = lights;
+    this.tierStage = buildTierStage(this, this.tier.id, { lanesW, bandName: State.data.band.name || 'Tour Life', colors: rig.colors });
     // Combo glow: two soft bands above the hit line; alpha set from glowAlpha() on every judgement.
     for (const [h, k] of [[70, 0.5], [26, 1]] as const) {
       const band = this.add.rectangle(LANE_X_START, HIT_LINE_Y - h, lanesW, h, PALETTE.gold, 1).setOrigin(0, 0).setAlpha(0).setDepth(5).setName('comboGlow');
@@ -939,6 +949,24 @@ export class RhythmScene extends Phaser.Scene {
     if (State.data.accessibility.tapSoundEnabled) audio.playSfx(name);
   }
 
+  /** Garage gear you hear (game/fame.ts): a layer on the hit sound, so "Tap sound" mutes it too. */
+  private playGearHit(perfect: boolean): void {
+    if (!State.data.accessibility.tapSoundEnabled) return;
+    if (perfect && hasGear(State.data.meta, 'speakers')) audio.playGear('thump');
+    if (hasGear(State.data.meta, 'drums')) audio.playGear('snare');
+  }
+
+  /** How much louder this stage cheers than a bar does. */
+  private cheer(): number {
+    return { bar: 1, club: 1.4, theater: 1.8, festival: 2.2 }[this.tier.id];
+  }
+  /** The chord of the bar playing now, for the room to sing (one chord a bar, as audio.playAmbience does). */
+  private singChord(t: number): number[] {
+    const chords = parseChordProgression(getSong(this.ctx.songId).chordProgression);
+    return chords[Math.max(0, Math.floor((t * this.bpm) / 240)) % chords.length];
+  }
+  private sings(): boolean { return this.tier.id === 'theater' || this.tier.id === 'festival'; }
+
   /** navigator.vibrate is a no-op where unsupported (iOS Safari, desktop) — safe to call
    *  unconditionally behind the Haptics toggle, no platform check needed. */
   private vibrate(pattern: number): void {
@@ -1027,6 +1055,7 @@ export class RhythmScene extends Phaser.Scene {
     this.showJudgementText(hitX, judgement, points, timingWord(judgement, deltaMs));
     if (judgement === 'perfect') {
       this.playHitSfx('perfect');
+      this.playGearHit(true);
       this.vibrate(15);
       spawnPerfectSpark(this, hitX, HIT_LINE_Y);
       spawnRingPulse(this, hitX, HIT_LINE_Y, PALETTE.gold);
@@ -1034,6 +1063,7 @@ export class RhythmScene extends Phaser.Scene {
       hitstop(this, 30);
     } else if (judgement === 'good') {
       this.playHitSfx('good');
+      this.playGearHit(false);
       spawnRingPulse(this, hitX, HIT_LINE_Y, PALETTE.cream);
       spawnShards(this, hitX, HIT_LINE_Y, noteTint(BANDMATE_BASE[laneMate(lane)]), false);
     } else if (judgement === 'ok') {
@@ -1115,6 +1145,7 @@ export class RhythmScene extends Phaser.Scene {
       if (State.data.accessibility.reducedMotion) fig.setAlpha(want);
       else this.tweens.add({ targets: fig, alpha: want, duration: 350 });
     });
+    updateTierRows(this.tierStage.rows, this.crowd, LANE_W * this.mateFaces.length);
     const downKey = ensureCrowdFigure(this, false);
     const upKey = ensureCrowdFigure(this, true);
     this.crowdFigures.forEach((fig, i) => {
@@ -1169,7 +1200,8 @@ export class RhythmScene extends Phaser.Scene {
     if (cs.handled) return;
     cs.handled = true;
     this.expressionChoices.push(cs.cue.type);
-    audio.crowdSwell(0.6);
+    audio.crowdSwell(0.6, this.cheer());
+    if (this.sings()) audio.crowdSing(this.singChord(cs.cue.t));
     this.crowd = Phaser.Math.Clamp(this.crowd + 4, 0, 100);
     this.progress.cuesTaken += 1;
     this.progress.crowdPeak = Math.max(this.progress.crowdPeak, this.crowd);
@@ -1206,6 +1238,9 @@ export class RhythmScene extends Phaser.Scene {
     // Remember the night. The route can book this city again on the return leg, and when it does
     // the town's reaction to THIS show is what the social feed is built from.
     recordShow(this.cityId, showBandFor(result.grade), State.data.localLove[this.cityId] ?? 0);
+    // Fans last across tours and only go up; tonight's stage was the one they had already earned.
+    const { meta: famed, ...fans } = noteShow(State.data.meta, { letter, crowd: result.crowdConnection });
+    State.data.meta = famed;
     // The day's tray has played: said back on Results, then emptied for the next city.
     const todayLine = trayResultLine(trayFor(State.data.tonight, this.cityId));
     State.data.tonight = undefined;
@@ -1215,7 +1250,7 @@ export class RhythmScene extends Phaser.Scene {
     saveRun(State.data);
     // recordShow() above has already marked this city's first show, so Results cannot re-derive
     // which visit this was — a first visit would read as a return. Hand it over explicitly.
-    goTo(this, 'Results', { cityId: this.cityId, result, visit: this.visit,
+    goTo(this, 'Results', { cityId: this.cityId, result, visit: this.visit, fans,
       timingHintMs: timingHint(this.hitDeltas),
       tonight: { goal: this.goal.text, met, perks: this.perks.lines, night: this.night.line, scouted: this.night.scouted, scoutImpressed, letter,
         spotlight: spotlightAfterLine(State.data, this.cityId, this.visit), today: todayLine } },
@@ -1259,8 +1294,10 @@ export class RhythmScene extends Phaser.Scene {
     this.updateGoalChip();
     if (this.goalShown || !this.goal || !goalMet(this.goal, this.progress, false)) return;
     this.goalShown = true;
-    stamp(this, W / 2, 330, 'GOAL!', PALETTE.teal, 34);
-    audio.crowdSwell(0.5);
+    // A moment, not a sign: left up, it covered the band's name on the big stages. The chip keeps saying it.
+    const s = stamp(this, W / 2, 330, 'GOAL!', PALETTE.teal, 34);
+    this.time.delayedCall(2000, () => { this.tweens.killTweensOf(s); this.tweens.add({ targets: s, alpha: 0, duration: 300, onComplete: () => s.destroy() }); });
+    audio.crowdSwell(0.5, this.cheer());
   }
 
   /** Before the first note (QA round 4: testers never saw the goal or the band's help in the old
@@ -1435,6 +1472,7 @@ export class RhythmScene extends Phaser.Scene {
     const f = span > 0 ? (t - this.noteSpan.first) / span : 0;
     const sec = stageSection(f, !!this.spotPlan);
     if (sec.id === this.section) return;
+    if (this.section && hasGear(State.data.meta, 'monitors') && State.data.accessibility.tapSoundEnabled) audio.playGear('bell');
     this.section = sec.id;
     this.sectionWash.setFillStyle(sec.color, this.sectionWash.fillAlpha);
     if (State.data.accessibility.reducedMotion) this.sectionWash.setFillStyle(sec.color, sec.alpha);

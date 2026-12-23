@@ -14,6 +14,8 @@ import { audio } from '../core/audio';
 import { DEFAULT_AMBIENCE_BPM, DEFAULT_AMBIENCE_CHORDS } from '../core/musicTheory';
 import { generateEnding } from '../game/endings';
 import { completeRun } from '../game/meta';
+import { bankTour, hasGear } from '../game/fame';
+import { ensureFameIcon, ensureStringLights, hasFameIcon } from '../art/fame';
 import { CHAPTER_TITLES, pendingChapter, tourOneSnapshot } from '../../content/chapters';
 import type { StatKey } from '../../content/schema';
 import { addTextScrim, fitTextWidth, textStyle } from './textStyles';
@@ -140,10 +142,7 @@ export class HubScene extends Phaser.Scene {
       createButton(this, W / 2 - 160, 820, 320, 66, 'Wrap the tour', () => this.wrapTour(), { fillColor: 0xd9a441 });
     }
 
-    if (State.data.meta.unlockedDecor.length > 0) {
-      this.add.text(W / 2, 966, `Décor: ${State.data.meta.unlockedDecor.map((d) => d.replace(/_/g, ' ')).join(', ')}`,
-        textStyle('small', { wordWrap: { width: W - 100 }, align: 'center' })).setOrigin(0.5);
-    }
+    this.renderDecor();
 
     // QA #9 (decision D6): replay any minigame from this run's route without rewards or flags.
     createButton(this, W / 2 - 160, 990, 320, 56, 'Practice a minigame', () => this.showPractice(), { fillColor: 0x8a6fa3, fontSize: '17px' });
@@ -171,6 +170,16 @@ export class HubScene extends Phaser.Scene {
       this.practiceReturn = null;
       if (i >= 0) this.showPractice(i);
     }
+  }
+
+  /** What finished tours have hung on the bus wall (game/meta.ts UNLOCKABLE_DECOR), drawn. It was a
+   *  line of names until 2026-12-23. The garage's string lights run along the ceiling. */
+  private renderDecor(): void {
+    if (hasGear(State.data.meta, 'bunks')) this.add.image(0, 0, ensureStringLights(this)).setOrigin(0, 0).setName('hubLights');
+    const decor = State.data.meta.unlockedDecor.filter(hasFameIcon);
+    decor.forEach((id, i) => {
+      this.add.image(88 + (i % 8) * 70, 640 + Math.floor(i / 8) * 68, ensureFameIcon(this, id)).setAngle(i % 2 ? 2 : -2).setName(`decor_${id}`);
+    });
   }
 
   private renderStats(): void {
@@ -377,7 +386,8 @@ export class HubScene extends Phaser.Scene {
 
   private wrapTour(): void {
     const ending = generateEnding(State.data);
-    State.data.meta = completeRun(State.data.meta, {
+    // Banked first: bankTour credits only the tours finished before this one (game/fame.ts).
+    State.data.meta = completeRun(bankTour(State.data.meta, State.data.stats.funds), {
       seed: State.data.seed, bandName: State.data.band.name, endingId: ending.id, tags: ending.tags, completedAt: Date.now(),
       route: State.data.route.map((s) => s.cityId),
     });

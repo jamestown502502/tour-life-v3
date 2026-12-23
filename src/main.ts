@@ -15,6 +15,7 @@ import { RhythmScene } from './ui/RhythmScene';
 import { ResultsScene } from './ui/ResultsScene';
 import { ScrapbookScene } from './ui/ScrapbookScene';
 import { SetlistScene } from './ui/SetlistScene';
+import { GarageScene } from './ui/GarageScene';
 import { ChapterScene } from './ui/ChapterScene';
 import { SettingsScene } from './ui/SettingsScene';
 import { HowToPlayScene } from './ui/HowToPlayScene';
@@ -88,7 +89,7 @@ async function boot(): Promise<void> {
       height: H,
     },
     // BootScene loads real painted assets (if present) then starts Title.
-    scene: [BootScene, TitleScene, BandCreatorScene, OpeningScene, RoutePlanScene, HubScene, VanScene, CityScene, RhythmScene, ResultsScene, ChapterScene, ScrapbookScene, SetlistScene, SettingsScene, HowToPlayScene, MiniGameScene, TransitionScene],
+    scene: [BootScene, TitleScene, BandCreatorScene, OpeningScene, RoutePlanScene, HubScene, VanScene, CityScene, RhythmScene, ResultsScene, ChapterScene, ScrapbookScene, SetlistScene, GarageScene, SettingsScene, HowToPlayScene, MiniGameScene, TransitionScene],
   });
 
   // Background = silence (QA round 2 #5): switching apps, locking the screen, or minimising the

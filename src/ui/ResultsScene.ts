@@ -14,6 +14,7 @@ import { bedForCity } from '../game/ambience';
 import { hasRealAsset } from '../core/assets';
 import { ensureCrowdFigure, ensureRhythmStageBackdrop } from '../art/sprites';
 import { addCoverBackground } from '../art/background';
+import { stageProgress, type ShowFans } from '../game/fame';
 import { FULL_COMBO_FLAG } from '../game/wildcard';
 
 // Addendum v2, Item 7: same 5-member crowd set Rhythm uses, at the run's FINAL mood
@@ -39,12 +40,16 @@ export class ResultsScene extends Phaser.Scene {
   /** How far tonight's taps ran late (+) or early (-), when it was steady enough to act on. */
   private timingHintMs = 0;
 
-  init(data: { cityId: string; result: PerformanceResult; visit?: number; tonight?: ResultsScene['tonight']; timingHintMs?: number }): void {
+  /** What tonight did for the band's name (game/fame.ts). */
+  private fans: ShowFans | null = null;
+
+  init(data: { fans?: ShowFans; cityId: string; result: PerformanceResult; visit?: number; tonight?: ResultsScene['tonight']; timingHintMs?: number }): void {
     this.cityId = data.cityId;
     this.result = data.result;
     this.visit = data.visit ?? 0;
     this.tonight = data.tonight ?? null;
     this.timingHintMs = data.timingHintMs ?? 0;
+    this.fans = data.fans ?? null;
   }
 
   create(): void {
@@ -142,24 +147,50 @@ export class ResultsScene extends Phaser.Scene {
     this.renderTonight();
 
     // Below tonight's goal now, so the goal is read before moving on (QA round 4).
-    createButton(this, W / 2 - 150, 1060, 300, 70, 'Continue', () => {
+    // Beside the timing fix when there is one, so the fans keep the row underneath.
+    const fix = this.timingHintMs !== 0;
+    createButton(this, fix ? W - 330 : W / 2 - 150, 1060, fix ? 290 : 300, 70, 'Continue', () => {
       goTo(this, 'City', { cityId: this.cityId, phase: 'afterShow' });
     }, { fillColor: 0x3e7c7b });
+
+    this.renderFans();
 
     // Road comforts (2026-11-10): a timing check from the show just played. When the taps ran
     // steadily early or late, one tap lines the notes up with this player on this device.
     if (this.timingHintMs !== 0) {
       const ms = Math.abs(this.timingHintMs), way = this.timingHintMs > 0 ? 'late' : 'early';
-      const btn = createButton(this, 60, 1150, W - 120, 66, `Taps ran ${ms} ms ${way}: fix my timing`, () => {
+      const btn = createButton(this, 40, 1060, 330, 70, `Taps ran ${ms} ms ${way}: fix my timing`, () => {
         if (!this.timingHintMs) return;
         State.data.accessibility.audioOffsetMs = offsetAfterHint(State.data.accessibility.audioOffsetMs, this.timingHintMs);
         this.timingHintMs = 0;
         saveRun(State.data);
-        btn.setAlpha(0.6);
+        btn.destroy();
         announce('Timing adjusted. You can change it in Settings.');
-        this.add.text(W / 2, 1236, 'Timing adjusted. You can change it in Settings.', textStyle('small', { fontSize: '16px', color: PALETTE_HEX.cream })).setOrigin(0.5);
-      }, { fillColor: PALETTE.plum, fontSize: '17px' });
+        addTextScrim(this, 205, 1095, 330, 60, 0.88);
+        this.add.text(205, 1095, 'Timing adjusted. You can change it in Settings.', textStyle('small', { fontSize: '16px', color: PALETTE_HEX.cream, align: 'center', wordWrap: { width: 300 } })).setOrigin(0.5);
+      }, { fillColor: PALETTE.plum, fontSize: '16px' });
     }
+  }
+
+  /** Tonight's new fans, and how far it is to the next stage. The bar fills to where you are now. */
+  private renderFans(): void {
+    const f = this.fans;
+    if (!f) return;
+    const p = stageProgress(f.after), from = f.opened ? 0 : stageProgress(f.before).share;
+    const x = 70, w = W - 140, y = 1144;
+    addTextScrim(this, W / 2, y + 44, W - 60, 92, 0.9);
+    const n = (v: number) => v.toLocaleString('en-US');
+    this.add.text(x, y + 6, `+${n(f.gained)} fans`, textStyle('h2', { fontSize: '21px', color: PALETTE_HEX.gold })).setName('fansGained');
+    this.add.text(x + w, y + 9, `${n(f.after)} in all`, textStyle('small', { fontSize: '17px', color: PALETTE_HEX.cream })).setOrigin(1, 0);
+    this.add.rectangle(x, y + 44, w, 12, 0x000000, 0.5).setOrigin(0, 0.5).setStrokeStyle(1, PALETTE.gold, 0.6);
+    const bar = this.add.rectangle(x, y + 44, Math.max(2, w * from), 10, PALETTE.gold, 1).setOrigin(0, 0.5).setName('fansBar');
+    const to = Math.max(2, w * p.share);
+    if (State.data.accessibility.reducedMotion) bar.width = to;
+    else this.tweens.add({ targets: bar, width: to, duration: 900, delay: 500, ease: 'Cubic.easeOut' });
+    const line = f.opened ? `${f.opened.name.toUpperCase()} UNLOCKED: your next show is on a bigger stage`
+      : p.next ? `${p.stage.name} now  ·  ${n(p.toGo)} more to the ${p.next.name}` : 'The main stage is yours.';
+    this.add.text(W / 2, y + 70, line, textStyle('small', { fontSize: '16px', fontStyle: f.opened ? '700' : '400', color: f.opened ? PALETTE_HEX.gold : PALETTE_HEX.cream })).setOrigin(0.5).setName('fansLine');
+    announce(`${f.gained} new fans, ${f.after} in all. ${line}.`);
   }
 
   /** Tonight's goal, met or not, as a stamp of its own, and who changed how the show played

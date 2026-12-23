@@ -12,6 +12,7 @@ export default defineConfig({
   ...full,
   testMatch: [
     'smoke.spec.ts',
+    'fame.spec.ts',
     'first-run-title.spec.ts',
     'double-start.spec.ts',
     'no-barren-screens.spec.ts',
